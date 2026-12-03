@@ -62,6 +62,13 @@ describe('revisão do Markdown já publicado', () => {
     expect(reviewPublishedArticle(withImageBlock, cover).faq_passed).toBe(false);
   });
 
+  it('usa a mesma contagem do gerador em respostas formatadas como lista', () => {
+    const outOfRange = markdown().replace(`### Pergunta 0\n\n${words(100)}`, `### Pergunta 0\n\n- ${words(150)}`);
+    const inRange = markdown().replace(`### Pergunta 0\n\n${words(100)}`, `### Pergunta 0\n\n- ${words(99)}`);
+    expect(reviewPublishedArticle(outOfRange, cover).faq_passed).toBe(false);
+    expect(reviewPublishedArticle(inRange, cover).faq_passed).toBe(true);
+  });
+
   it('reprova conteúdo publicado vazio', () => {
     expect(reviewPublishedArticle('', cover)).toEqual({
       text_passed: false, images_passed: false, faq_passed: false, sections_passed: false,

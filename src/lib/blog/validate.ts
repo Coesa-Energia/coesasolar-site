@@ -30,11 +30,13 @@ export interface ValidationResult {
 }
 
 
+export function stripMarkdownImages(content: string): string {
+  return content.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+}
+
 export function countArticleWords(content: string): number {
   const codeStripped = content.replace(/```[\s\S]*?```/g, '');
-  const plain = codeStripped
-    .replace(/^#{1,6}\s.*$/gm, '')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+  const plain = stripMarkdownImages(codeStripped.replace(/^#{1,6}\s.*$/gm, ''))
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^[-*]\s/gm, ' ')
     .replace(/[*>`|]/g, ' ');
@@ -63,9 +65,7 @@ export function validateArticle(input: ValidationInput): ValidationResult {
   const codeStripped = content.replace(/```[\s\S]*?```/g, '');
 
   // 1. Alvo 4.500; guardrail aceita variação de até 10% para menos.
-  const plain = codeStripped
-    .replace(/^#{1,6}\s.*$/gm, '')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+  const plain = stripMarkdownImages(codeStripped.replace(/^#{1,6}\s.*$/gm, ''))
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^[-*]\s/gm, ' ')
     .replace(/[*>`|]/g, ' ');

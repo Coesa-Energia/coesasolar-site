@@ -6,7 +6,7 @@ import {
   MAX_SECTIONS, MIN_ACCEPTABLE_ARTICLE_WORDS, MIN_SECTIONS, SECTION_WORD_MAX, SECTION_WORD_MIN,
 } from './deepseek';
 import { inlineCtaBlock, sectionImageFileName } from './image-body';
-import { countArticleWords } from './validate';
+import { countArticleWords, stripMarkdownImages } from './validate';
 
 type MarkdownNode = ReturnType<typeof fromMarkdown>['children'][number];
 type MarkdownGroup = { title: string; body: MarkdownNode[] };
@@ -59,7 +59,7 @@ export function reviewPublishedArticle(content: string, cover: string | null) {
     images_passed: Boolean(cover?.trim()) && sectionCountPasses
       && sections.every((section, index) => hasSectionImage(section.body, index)),
     faq_passed: faq.length === FAQ_COUNT && faq.every(question => {
-      const count = countArticleWords(editorialText(question.body));
+      const count = countWords(stripMarkdownImages(editorialText(question.body)));
       return Boolean(question.title) && count >= FAQ_ANSWER_MIN_WORDS && count <= FAQ_ANSWER_MAX_WORDS;
     }),
     sections_passed: sectionCountPasses && sections.every(section => {
