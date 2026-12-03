@@ -24,7 +24,15 @@ const nextConfig = {
     return config
   },
   async redirects() {
-    return buildArchivedRedirects()
+    return [
+      {
+        source: '/:path((?!api/|\\.well-known/).*)',
+        has: [{ type: 'host', value: '(www\\.)?coesasolar\\.com\\.br|www\\.coesaenergia\\.com\\.br' }],
+        destination: 'https://coesaenergia.com.br/:path',
+        permanent: true,
+      },
+      ...buildArchivedRedirects(),
+    ]
   },
   async headers() {
     return [

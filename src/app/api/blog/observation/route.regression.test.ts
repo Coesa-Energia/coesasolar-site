@@ -11,7 +11,7 @@ const start = '2026-11-24T03:00:00.000Z';
 const end = '2026-11-25T03:00:00.000Z';
 
 function request(options: { authorization?: string; start?: string; end?: string } = {}) {
-  const url = new URL('https://coesasolar.com.br/api/blog/observation');
+  const url = new URL('https://coesaenergia.com.br/api/blog/observation');
   url.searchParams.set('start', options.start ?? start);
   url.searchParams.set('end', options.end ?? end);
   return new Request(url, { headers: { Authorization: options.authorization ?? 'Bearer observer-token' } });
