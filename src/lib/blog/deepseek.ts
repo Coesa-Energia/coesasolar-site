@@ -172,7 +172,7 @@ export const FAQ_ANSWER_MAX_WORDS = 150;
 export const SECTION_WORD_MIN = 400;
 export const SECTION_WORD_MAX = 700;
 
-function countWords(text: string): number {
+export function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 

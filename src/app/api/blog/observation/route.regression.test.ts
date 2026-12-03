@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 
-const { getServiceClient, from, select, eq, inFilter, gte, lt, maybeSingle } = vi.hoisted(() => ({
-  getServiceClient: vi.fn(), from: vi.fn(), select: vi.fn(), eq: vi.fn(), inFilter: vi.fn(), gte: vi.fn(), lt: vi.fn(), maybeSingle: vi.fn(),
+const { getServiceClient, from, select, eq, inFilter, gte, lt, order, limit, maybeSingle } = vi.hoisted(() => ({
+  getServiceClient: vi.fn(), from: vi.fn(), select: vi.fn(), eq: vi.fn(), inFilter: vi.fn(), gte: vi.fn(), lt: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn(),
 }));
 
 vi.mock('@/lib/blog/supabase-blog', () => ({ getServiceClient }));
@@ -21,15 +21,17 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('COESA_BLOG_OBSERVATION_TOKEN', 'observer-token');
   vi.setSystemTime(new Date('2026-11-25T12:30:00.000Z'));
-  const query = { select, eq, in: inFilter, gte, lt, maybeSingle };
+  const query = { select, eq, in: inFilter, gte, lt, order, limit, maybeSingle };
   from.mockReturnValue(query);
   select.mockReturnValue(query);
   eq.mockReturnValue(query);
   inFilter.mockReturnValue(query);
   gte.mockReturnValue(query);
   lt.mockReturnValue(query);
+  order.mockReturnValue(query);
+  limit.mockReturnValue(query);
   getServiceClient.mockReturnValue({ from });
-  maybeSingle.mockResolvedValue({ data: null, error: null });
+  maybeSingle.mockResolvedValue({ data: null, count: 0, error: null });
 });
 
 afterEach(() => {
@@ -73,9 +75,13 @@ describe('leitura privada do autoblog Coesa', () => {
       window: { date: '2026-11-24', time_zone: 'America/Sao_Paulo', start, end_exclusive: end },
       run: { status: 'error', created_at: createdAt },
       article: null,
+      published_count: 0,
     });
     expect(from.mock.calls).toEqual([['coesa_blog_run_log'], ['coesa_articles']]);
-    expect(select.mock.calls).toEqual([['status,created_at'], ['slug,published_at']]);
+    expect(select.mock.calls).toEqual([
+      ['status,created_at'],
+      ['slug,published_at,content,cover_url', { count: 'exact' }],
+    ]);
     expect(inFilter.mock.calls).toEqual([['run_date', ['2026-11-24', '2026-11-25']]]);
     expect(eq.mock.calls).toEqual([['status', 'published']]);
     expect(gte.mock.calls).toEqual([['created_at', start], ['published_at', start]]);
@@ -100,6 +106,48 @@ describe('leitura privada do autoblog Coesa', () => {
       run: null, article: { slug: 'artigo-confirmado', published_at: '2026-11-24T09:05:02.111Z' },
     });
     expect(select).not.toHaveBeenCalledWith(expect.stringContaining('keyword'));
+  });
+
+  it('mede o artigo publicado e informa quando mais de um foi publicado na janela', async () => {
+    const words = (count: number) => Array(count).fill('palavra').join(' ');
+    const sections = Array.from({ length: 8 }, (_, index) =>
+      `## Seção ${index}
+
+${words(480)}
+
+![Imagem](https://example.com/${index}.png)`);
+    const faq = Array.from({ length: 7 }, (_, index) => `### Pergunta ${index}
+
+${words(100)}`);
+    const article = {
+      slug: 'artigo-confirmado',
+      published_at: '2026-11-24T09:05:02.111Z',
+      content: [...sections, '## Em resumo\n\n![Infográfico](https://example.com/info.png)', '## Perguntas Frequentes', ...faq].join('\n\n'),
+      cover_url: 'https://example.com/capa.png',
+    };
+    maybeSingle.mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: article, count: 2, error: null });
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      published_count: 2,
+      article: {
+        slug: article.slug,
+        published_at: article.published_at,
+        editorial_review: { text_passed: true, images_passed: true, faq_passed: true, sections_passed: true },
+      },
+    });
+    expect(limit).toHaveBeenCalledExactlyOnceWith(1);
+    expect(order.mock.calls).toEqual([['published_at', { ascending: false }], ['slug', { ascending: true }]]);
+  });
+
+  it('preserva uma publicação conhecida sem conteúdo e omite a revisão', async () => {
+    const article = { slug: 'antigo', published_at: '2026-11-24T09:05:02.111Z', content: null };
+    maybeSingle.mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: article, count: 1, error: null });
+    const body = await (await GET(request())).json();
+    expect(body.published_count).toBe(1);
+    expect(body.article).toEqual({ slug: article.slug, published_at: article.published_at });
   });
 
   it.each([
