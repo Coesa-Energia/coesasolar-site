@@ -25,7 +25,6 @@ const nextConfig = {
   },
   async redirects() {
     return [
-      // Domínio antigo e www → coesaenergia.com.br. /api e /.well-known ficam fora para crons, webhooks e workflows não quebrarem
       {
         source: '/:path((?!api/|\\.well-known/).*)',
         has: [{ type: 'host', value: '(www\\.)?coesasolar\\.com\\.br|www\\.coesaenergia\\.com\\.br' }],

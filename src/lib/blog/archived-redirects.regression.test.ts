@@ -13,7 +13,7 @@ const { ARCHIVED_ARTICLE_REDIRECTS, buildArchivedRedirects } = require('./archiv
 describe('REGRESSÃO: redirects dos artigos arquivados por duplicidade', () => {
   it('next.config.js publica um redirect permanente para cada slug arquivado', () => {
     const config = readFileSync(join(__dirname, '../../../next.config.js'), 'utf-8').replace(/\/\/[^\n]*/g, '')
-    expect(config).toMatch(/async redirects\(\)\s*\{\s*return buildArchivedRedirects\(\)/)
+    expect(config).toMatch(/async redirects\(\)\s*\{\s*return \[[\s\S]*?\.\.\.buildArchivedRedirects\(\),?\s*\]/)
     const redirects = buildArchivedRedirects()
     for (const [from, to] of Object.entries(ARCHIVED_ARTICLE_REDIRECTS)) {
       expect(redirects).toContainEqual({ source: `/blog/${from}`, destination: `/blog/${to}`, permanent: true })
