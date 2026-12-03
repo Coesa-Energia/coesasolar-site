@@ -1,6 +1,7 @@
 // src/lib/blog/image-gen.ts
 import sharp from 'sharp';
 import { uploadImageToStorage } from './supabase-blog';
+import { sectionImageFileName } from './image-body';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 
 let imageApiBlockedUntil = 0;
@@ -121,7 +122,7 @@ async function generateAndUploadOne(
     const b64 = await generateImageB64(prompt, '1536x1024', 'coesasolar/blog/body-image');
     if (!b64) return null;
     const webp = await optimizeToWebp(Buffer.from(b64, 'base64'));
-    const url = await uploadImageToStorage(`${slug}-body-${index + 1}.webp`, webp, 'image/webp');
+    const url = await uploadImageToStorage(sectionImageFileName(slug, index), webp, 'image/webp');
     return url ? { url, alt: `${keyword} — ilustração ${index + 1}` } : null;
   } catch (err) {
     console.warn(`[image-gen] Imagem ${index + 1} do corpo falhou (não bloqueia publicação):`, err);

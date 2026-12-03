@@ -115,7 +115,7 @@ describe('leitura privada do autoblog Coesa', () => {
 
 ${words(480)}
 
-![Imagem](https://example.com/${index}.png)`);
+![Imagem](https://example.com/artigo-body-${index + 1}.webp)`);
     const faq = Array.from({ length: 7 }, (_, index) => `### Pergunta ${index}
 
 ${words(100)}`);

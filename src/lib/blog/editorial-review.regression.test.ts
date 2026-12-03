@@ -5,12 +5,12 @@ import { inlineCtaBlock } from './image-body';
 
 const words = (length: number) => Array(length).fill('palavra').join(' ');
 const cover = 'https://example.com/capa.png';
-const infographic = '![Infográfico](https://example.com/info.png)';
-const firstImage = '![Imagem](https://example.com/0.png)';
+const infographic = '![Energia — infográfico](https://example.com/artigo-infographic.webp)';
+const firstImage = '![Imagem](https://example.com/artigo-body-1.webp)';
 
 function markdown() {
   const sections = Array.from({ length: 8 }, (_, index) => [
-    `## Seção ${index}`, words(480), `![Imagem](https://example.com/${index}.png)`,
+    `## Seção ${index}`, words(480), `![Imagem](https://example.com/artigo-body-${index + 1}.webp)`,
   ].join('\n\n'));
   const faq = Array.from({ length: 7 }, (_, index) => `### Pergunta ${index}\n\n${words(100)}`);
   return [...sections, '## Em resumo', infographic, '## Perguntas Frequentes', ...faq].join('\n\n');
@@ -32,16 +32,20 @@ describe('revisão do Markdown já publicado', () => {
     });
     const emptyImage = markdown().replace(firstImage, '![Sem imagem]()');
     expect(reviewPublishedArticle(emptyImage, cover).images_passed).toBe(false);
+    expect(reviewPublishedArticle(markdown().replace(firstImage, infographic), cover).images_passed).toBe(false);
+    expect(reviewPublishedArticle(markdown().replace(firstImage, firstImage.replace('-body-1', '-body-2')), cover).images_passed).toBe(false);
     expect(reviewPublishedArticle(markdown(), null).images_passed).toBe(false);
   });
 
-  it('retira a chamada para ação injetada ao medir o texto da seção', () => {
-    const content = markdown().replace(words(480), words(399))
-      .replace(firstImage, firstImage + '\n\n' + inlineCtaBlock(AUTOBLOG_PROFILE.cta));
-    expect(reviewPublishedArticle(content, cover)).toMatchObject({
-      sections_passed: false, images_passed: true,
-    });
-  });
+  it.each([AUTOBLOG_PROFILE.cta.url, 'https://coesasolar.com.br/'])(
+    'retira a chamada para ação injetada em %s ao medir a seção', url => {
+      const content = markdown().replace(words(480), words(399))
+        .replace(firstImage, firstImage + '\n\n' + inlineCtaBlock({ ...AUTOBLOG_PROFILE.cta, url }));
+      expect(reviewPublishedArticle(content, cover)).toMatchObject({
+        sections_passed: false, images_passed: true,
+      });
+    },
+  );
 
   it('distingue texto curto de FAQ fora da regra', () => {
     const lowText = markdown().replaceAll(words(480), words(400));
@@ -52,6 +56,10 @@ describe('revisão do Markdown já publicado', () => {
     expect(reviewPublishedArticle(lowFaq, cover)).toMatchObject({
       text_passed: true, sections_passed: true, faq_passed: false,
     });
+    const withInlineImage = lowFaq.replace(`### Pergunta 0\n\n${words(99)}`, `### Pergunta 0\n\n${words(99)} ${firstImage}`);
+    const withImageBlock = lowFaq.replace(`### Pergunta 0\n\n${words(99)}`, `### Pergunta 0\n\n${words(99)}\n\n${firstImage}`);
+    expect(reviewPublishedArticle(withInlineImage, cover).faq_passed).toBe(false);
+    expect(reviewPublishedArticle(withImageBlock, cover).faq_passed).toBe(false);
   });
 
   it('reprova conteúdo publicado vazio', () => {

@@ -56,6 +56,10 @@ export interface InlineCta {
   url: string;
 }
 
+export function sectionImageFileName(slug: string, index: number): string {
+  return `${slug}-body-${index + 1}.webp`;
+}
+
 export function inlineCtaBlock(cta: InlineCta): string {
   return `> **[${cta.title}](${cta.url})** — ${cta.subtitle}`;
 }
