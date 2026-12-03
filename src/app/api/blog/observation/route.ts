@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { reviewPublishedArticle } from '@/lib/blog/editorial-review';
 import { getServiceClient } from '@/lib/blog/supabase-blog';
 
 export const dynamic = 'force-dynamic';
@@ -51,15 +52,25 @@ export async function GET(request: Request) {
     const [run, article] = await Promise.all([
       supabase.from('coesa_blog_run_log').select('status,created_at')
         .in('run_date', runDatesUtc).gte('created_at', window.start).lt('created_at', window.end_exclusive).maybeSingle(),
-      supabase.from('coesa_articles').select('slug,published_at')
-        .eq('status', 'published').gte('published_at', window.start).lt('published_at', window.end_exclusive).maybeSingle(),
+      supabase.from('coesa_articles').select('slug,published_at,content,cover_url', { count: 'exact' })
+        .eq('status', 'published').gte('published_at', window.start).lt('published_at', window.end_exclusive)
+        .order('published_at', { ascending: false }).order('slug', { ascending: true }).limit(1).maybeSingle(),
     ]);
     if (run.error || article.error) return reply({ error: 'source_unavailable' }, 503);
+    const published = article.data;
+    const review = typeof published?.content === 'string'
+      ? reviewPublishedArticle(published.content, published.cover_url ?? null)
+      : undefined;
     return reply({
       schema: 'coesa-autoblog-observation:1',
       window,
       run: run.data ? { status: run.data.status, created_at: run.data.created_at } : null,
-      article: article.data ? { slug: article.data.slug, published_at: article.data.published_at } : null,
+      ...(typeof article.count === 'number' && { published_count: article.count }),
+      article: published ? {
+        slug: published.slug,
+        published_at: published.published_at,
+        ...(review && { editorial_review: review }),
+      } : null,
     });
   } catch {
     return reply({ error: 'source_unavailable' }, 503);

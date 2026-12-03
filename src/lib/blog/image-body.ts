@@ -56,13 +56,21 @@ export interface InlineCta {
   url: string;
 }
 
+export function sectionImageFileName(slug: string, index: number): string {
+  return `${slug}-body-${index + 1}.webp`;
+}
+
+export function inlineCtaBlock(cta: InlineCta): string {
+  return `> **[${cta.title}](${cta.url})** — ${cta.subtitle}`;
+}
+
 /** Insere UM CTA (blockquote com link) logo após CADA imagem do corpo.
  *  Sem CTA configurado (url vazia) ou sem imagens → conteúdo intacto. */
 export function injectInlineCtas(content: string, cta: InlineCta | null): string {
   if (!cta || !cta.url.trim()) return content;
 
   const lines = content.split('\n');
-  const block = `> **[${cta.title}](${cta.url})** — ${cta.subtitle}`;
+  const block = inlineCtaBlock(cta);
   const imageIndexes = lines
     .map((line, i) => (/^!\[[^\]]*\]\([^)]*\)/.test(line) ? i : -1))
     .filter(i => i >= 0);
