@@ -4,7 +4,7 @@
 // mesmo dia útil (foi exatamente a intervenção manual do dono que salvou a publicação de
 // hoje). Fail-open: erro no envio do e-mail NUNCA derruba o pipeline — só fica sem alerta.
 const ALERT_TO = 'testroquette@gmail.com';
-const ALERT_FROM = 'Coesa Solar Blog <alertas@coesasolar.com.br>';
+const ALERT_FROM = 'Coesa Solar Blog <alertas@coesaenergia.com.br>';
 
 export interface FailureAlertInput {
   keyword: string | undefined;

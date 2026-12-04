@@ -24,7 +24,7 @@ describe('REGRESSÃO 02/09/2026: sendFailureAlertEmail', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it('envia pro destinatário fixo com from verificado (coesasolar.com.br) e assunto com a data', async () => {
+  it('envia pro destinatário fixo com from verificado (coesaenergia.com.br) e assunto com a data', async () => {
     process.env.RESEND_API_KEY = 're_test';
     (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, status: 200 });
 
@@ -39,7 +39,7 @@ describe('REGRESSÃO 02/09/2026: sendFailureAlertEmail', () => {
     );
     const body = JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
     expect(body.to).toEqual(['testroquette@gmail.com']);
-    expect(body.from).toContain('coesasolar.com.br');
+    expect(body.from).toContain('coesaenergia.com.br');
     expect(body.subject).toContain('2026-09-02');
     expect(body.text).toContain('deepseek_structure_failed');
     expect(body.text).toContain('placa solar');
