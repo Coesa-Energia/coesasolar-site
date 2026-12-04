@@ -37,7 +37,7 @@ describe('revisão do Markdown já publicado', () => {
     expect(reviewPublishedArticle(markdown(), null).images_passed).toBe(false);
   });
 
-  it.each([AUTOBLOG_PROFILE.cta.url, 'https://coesasolar.com.br/'])(
+  it.each([AUTOBLOG_PROFILE.cta.url, 'https://coesaenergia.com.br/', 'https://coesasolar.com.br/'])(
     'retira a chamada para ação injetada em %s ao medir a seção', url => {
       const content = markdown().replace(words(480), words(399))
         .replace(firstImage, firstImage + '\n\n' + inlineCtaBlock({ ...AUTOBLOG_PROFILE.cta, url }));

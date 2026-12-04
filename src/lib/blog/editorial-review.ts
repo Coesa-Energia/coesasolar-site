@@ -47,7 +47,7 @@ export function reviewPublishedArticle(content: string, cover: string | null) {
     const end = node.position?.end.offset;
     return start === undefined || end === undefined ? '' : content.slice(start, end);
   };
-  const inlineCtas = [AUTOBLOG_PROFILE.cta.url, 'https://coesasolar.com.br/']
+  const inlineCtas = [AUTOBLOG_PROFILE.cta.url, 'https://coesaenergia.com.br/', 'https://coesasolar.com.br/']
     .filter(url => url.trim())
     .map(url => inlineCtaBlock({ ...AUTOBLOG_PROFILE.cta, url }));
   const editorialText = (nodes: MarkdownNode[]) => nodes.filter(node => !standaloneImage(node))
