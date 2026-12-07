@@ -24,8 +24,8 @@ const DEFAULT_FAQS: FAQ[] = [
     answer: "Não há custo de adesão nem mensalidade fixa. Você paga apenas pela energia que consome, sempre com desconto em relação à tarifa normal da concessionária.",
   },
   {
-    question: "Qual é o prazo de contrato?",
-    answer: "Nossos contratos têm duração de 5 anos, garantindo economia a longo prazo. Durante esse período, você tem a segurança de manter sua economia independente de aumentos nas tarifas.",
+    question: "Qual é o prazo do contrato? Há fidelidade?",
+    answer: "Sim. Os planos com desconto têm prazo de 12 a 36 meses, definido no contrato e contado a partir da primeira injeção de energia na sua unidade. A renovação é automática, por igual período. Para não renovar, avise 90 dias antes do fim do prazo. Se sair antes, há multa de 20% sobre o saldo das contribuições do período não cumprido, calculado pela média dos últimos 3 meses.",
   },
   {
     question: "Como funciona o processo de adesão?",
