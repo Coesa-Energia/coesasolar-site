@@ -439,7 +439,7 @@ export async function generateArticleStructure(
     if (typeof structure?.title === 'string' && structure.title &&
         normalizedLength >= MIN_KEYWORD_LENGTH_FOR_TITLE_FALLBACK && normalizedLength <= MAX_TITLE_CHARS &&
         (structure.title.length > MAX_TITLE_CHARS || !titleContainsKeywordInOrder(structure.title, keyword)) &&
-        findForbiddenClaims(structure.title).length === 0) {
+        findForbiddenClaims(structure.title).length === 0 && findForbiddenClaims(keyword).length === 0) {
       const cleanedKeyword = keyword.normalize('NFC').trim().replace(/\s+/g, ' ');
       const fallback = cleanedKeyword.length <= MAX_TITLE_CHARS ? cleanedKeyword : normalizeKeywordText(keyword);
       structure.title = fallback.charAt(0).toUpperCase() + fallback.slice(1);

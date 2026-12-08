@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SEED_KEYWORDS } from './seed-keywords';
+import * as seeds from './seed-keywords';
 import { fetchTopKeyword, getSeedSkippingPublished, pickTopEligibleGscKeyword, readGscKeyword } from './gsc';
 
 const { query, oauthOptions } = vi.hoisted(() => ({ query: vi.fn(), oauthOptions: vi.fn() }));
@@ -24,11 +24,22 @@ const LEGACY_SEEDS = [
 
 describe('REGRESSÃO 11/09/2026: fallback não recicla pauta publicada', () => {
   it('retorna undefined quando todo o catálogo já foi publicado', () => {
-    expect(getSeedSkippingPublished(SEED_KEYWORDS, 0)).toBeUndefined();
+    expect(getSeedSkippingPublished(seeds.SEED_KEYWORDS, 0)).toBeUndefined();
   });
 
   it('mantém pauta-reserva quando as seis seeds originais já foram publicadas', () => {
     expect(getSeedSkippingPublished(LEGACY_SEEDS, 0)).toBeTruthy();
+  });
+
+  it('pula a seed com promessa contratual proibida', () => {
+    const nextSeed = vi.spyOn(seeds, 'getNextSeedKeyword')
+      .mockReturnValueOnce('energia solar sem fidelidade')
+      .mockReturnValueOnce('energia solar para comércio');
+    try {
+      expect(getSeedSkippingPublished([], 0)).toBe('energia solar para comércio');
+    } finally {
+      nextSeed.mockRestore();
+    }
   });
 });
 
@@ -44,6 +55,13 @@ describe('REGRESSÃO 21/10/2026: GSC não exige cinco opções para resolver uma
     const longQuery = 'como projetar a economia com energia solar por assinatura para consumo sazonal';
     expect(pickTopEligibleGscKeyword([
       { keys: [longQuery], position: 8, impressions: 1000 },
+      { keys: ['energia solar para comércio'], position: 12, impressions: 40 },
+    ], [])).toBe('energia solar para comércio');
+  });
+
+  it('pula a consulta mais popular quando contém promessa contratual proibida', () => {
+    expect(pickTopEligibleGscKeyword([
+      { keys: ['energia solar sem fidelidade'], position: 8, impressions: 1000 },
       { keys: ['energia solar para comércio'], position: 12, impressions: 40 },
     ], [])).toBe('energia solar para comércio');
   });
@@ -74,7 +92,7 @@ describe('falha de renovação da credencial GSC', () => {
   it('indica falha terminal quando o Google rejeita a credencial e o catálogo se esgotou', async () => {
     query.mockRejectedValue(new Error('invalid_grant'));
 
-    await expect(fetchTopKeyword(SEED_KEYWORDS)).rejects.toMatchObject({
+    await expect(fetchTopKeyword(seeds.SEED_KEYWORDS)).rejects.toMatchObject({
       name: 'FatalError',
       message: 'gsc_invalid_grant_no_keyword',
     });
@@ -85,7 +103,7 @@ describe('falha de renovação da credencial GSC', () => {
     query.mockRejectedValue(Object.assign(new Error(JSON.stringify(data)), { response: { data, status: 400 } }));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await expect(fetchTopKeyword(SEED_KEYWORDS)).rejects.toMatchObject({
+    await expect(fetchTopKeyword(seeds.SEED_KEYWORDS)).rejects.toMatchObject({
       name: 'FatalError',
       message: 'gsc_invalid_grant_no_keyword',
     });
@@ -96,7 +114,7 @@ describe('falha de renovação da credencial GSC', () => {
     query.mockRejectedValue(new Error('invalid_grant'));
 
     const eligibleSeed = 'energia solar por assinatura como funciona';
-    const published = SEED_KEYWORDS.filter(keyword => keyword !== eligibleSeed && keyword !== SEED_KEYWORDS.at(-1));
+    const published = seeds.SEED_KEYWORDS.filter(keyword => keyword !== eligibleSeed && keyword !== seeds.SEED_KEYWORDS.at(-1));
     await expect(fetchTopKeyword(published)).resolves.toBe(eligibleSeed);
   });
 
@@ -108,8 +126,8 @@ describe('falha de renovação da credencial GSC', () => {
     query.mockResolvedValueOnce({ data: { rows: [{ keys: ['pauta inédita'], position: 12, impressions: 40 }] } });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await expect(fetchTopKeyword(SEED_KEYWORDS)).resolves.toBeUndefined();
-    await expect(fetchTopKeyword(SEED_KEYWORDS)).resolves.toBe('pauta inédita');
+    await expect(fetchTopKeyword(seeds.SEED_KEYWORDS)).resolves.toBeUndefined();
+    await expect(fetchTopKeyword(seeds.SEED_KEYWORDS)).resolves.toBe('pauta inédita');
     expect(warn).toHaveBeenCalledExactlyOnceWith('[gsc] Search Console indisponível:', 'request_failed', 503);
   });
 

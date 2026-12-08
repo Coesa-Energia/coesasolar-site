@@ -1,3 +1,5 @@
+import { findForbiddenClaims } from './forbidden-claims';
+
 export const MAX_TITLE_CHARS = 60;
 
 export function normalizeKeywordText(s: string): string {
@@ -10,10 +12,16 @@ export function normalizeKeywordText(s: string): string {
     .trim();
 }
 
-export function keywordFitsTitle(keyword: string, source: string): boolean {
+export function isEligibleBlogKeyword(keyword: string, source: string): boolean {
   const length = normalizeKeywordText(keyword).length;
   if (length > MAX_TITLE_CHARS) {
     console.warn(`[${source}] Keyword pulada por exceder o limite de ${MAX_TITLE_CHARS} caracteres do título: "${keyword}"`);
+    return false;
   }
-  return length > 0 && length <= MAX_TITLE_CHARS;
+  const [claim] = findForbiddenClaims(keyword);
+  if (claim) {
+    console.warn(`[${source}] Keyword pulada por conter promessa contratual proibida (${claim}): "${keyword}"`);
+    return false;
+  }
+  return length > 0;
 }

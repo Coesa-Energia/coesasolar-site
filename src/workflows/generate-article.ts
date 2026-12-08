@@ -18,7 +18,6 @@ import {
   buildArticleFromSections,
   assembleArticleMarkdown,
   regenerateSectionsWithFeedback,
-  regenerateWithFeedback,
   injectSectionImages,
   fixSimpleValidationIssues,
   type ArticleContent,
@@ -34,7 +33,7 @@ import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
 import { scoreInternalLinks } from '@/lib/blog/internal-links';
 import { distributeArticle, buildDistributionArticle } from '@/lib/blog/distribution';
 import { CONTRACT_TERMS, findForbiddenClaims } from '@/lib/blog/forbidden-claims';
-import { keywordFitsTitle } from '@/lib/blog/keyword-title';
+import { isEligibleBlogKeyword } from '@/lib/blog/keyword-title';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 
 export type GenerateArticleResult = { slug: string | null; warnings?: string[]; error?: string };
@@ -56,7 +55,7 @@ export async function resolveKeywordAndBriefStep(): Promise<{
   'use step';
   try {
     const planned = await getNextPlannedEntry();
-    if (planned?.keyword && keywordFitsTitle(planned.keyword, 'workflow/planned')) return { keyword: planned.keyword, brief: planned, usedEditorialReserve: false };
+    if (planned?.keyword && isEligibleBlogKeyword(planned.keyword, 'workflow/planned')) return { keyword: planned.keyword, brief: planned, usedEditorialReserve: false };
   } catch (err) {
     console.warn('[workflow/generate-article] Calendário indisponível:', err);
   }
@@ -65,14 +64,14 @@ export async function resolveKeywordAndBriefStep(): Promise<{
   let rejectedGrant: FatalError | undefined;
   try {
     const keyword = await fetchTopKeyword(existingKeywords);
-    if (keyword && keywordFitsTitle(keyword, 'workflow/gsc')) return { keyword, brief: null, usedEditorialReserve: false };
+    if (keyword && isEligibleBlogKeyword(keyword, 'workflow/gsc')) return { keyword, brief: null, usedEditorialReserve: false };
   } catch (error) {
     if (!(error instanceof FatalError) || error.message !== 'gsc_invalid_grant_no_keyword') throw error;
     rejectedGrant = error;
   }
 
   const reserves = await getAvailableEditorialReserves(existingKeywords);
-  const reserve = reserves.find(entry => keywordFitsTitle(entry.keyword, 'workflow/reserve'));
+  const reserve = reserves.find(entry => isEligibleBlogKeyword(entry.keyword, 'workflow/reserve'));
   if (reserve) return { keyword: reserve.keyword, brief: reserve, usedEditorialReserve: true };
   throw rejectedGrant ?? new Error('keyword_not_resolved');
 }
@@ -204,37 +203,14 @@ export async function qualityGateAndPublishStep(
       problem: `Promessa contratual proibida: ${claims.join(', ')}.`,
       fix_instruction: `Remova a promessa. Se precisar citar o assunto, use exatamente: "${CONTRACT_TERMS}"`,
     });
-    const repairText = async (text: string, section: string): Promise<string> => {
-      const claims = findForbiddenClaims(text);
-      if (claims.length === 0) return text;
-      const repaired = await regenerateWithFeedback({
-        title: current.title, page_title: current.page_title, slug: current.slug,
-        meta_desc: current.meta_desc, image_prompt: current.image_prompt, content: text,
-      }, [contractIssue(section, claims)]);
-      return repaired.content;
-    };
-
     const issues = current.structure.sections.flatMap((section, index) => {
       const claims = findForbiddenClaims(current.bodies[index] ?? '');
       return claims.length > 0 ? [contractIssue(section.h2, claims)] : [];
     });
-    const bodies = issues.length > 0
-      ? await regenerateSectionsWithFeedback(keyword, current.structure, current.bodies, issues)
-      : current.bodies;
-    const [sections, summary_bullets, faq] = await Promise.all([
-      Promise.all(current.structure.sections.map(async section => ({
-        ...section,
-        h2: await repairText(section.h2, 'Título de seção'),
-      }))),
-      Promise.all(current.structure.summary_bullets.map(bullet => repairText(bullet, 'Em resumo'))),
-      Promise.all(current.structure.faq.map(async ({ question, answer }) => ({
-        question: await repairText(question, 'Pergunta frequente'),
-        answer: await repairText(answer, 'Resposta do FAQ'),
-      }))),
-    ]);
-    const structure = { ...current.structure, sections, summary_bullets, faq };
-    finalContent = rebuildContent({ ...current, structure, bodies });
-    finalWordCount = countArticleWords(finalContent.content);
+    if (issues.length > 0) {
+      finalContent = await regenerateWithIssues(finalContent, issues);
+      finalWordCount = countArticleWords(finalContent.content);
+    }
   }
 
   const [remainingClaim] = findForbiddenClaims(finalContent.content);

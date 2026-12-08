@@ -4,7 +4,7 @@
 // hoje ou antes; data futura espera, e o dia sem pauta cai no seed).
 import { getServiceClient, readAllBlogRows } from '@/lib/blog/supabase-blog';
 
-import { keywordFitsTitle } from './keyword-title';
+import { isEligibleBlogKeyword } from './keyword-title';
 
 const getClient = getServiceClient;
 
@@ -79,7 +79,7 @@ export async function getNextPlannedEntry(): Promise<PlannedEntry | null> {
     .order('id', { ascending: true })
     .range(from, to), 'editorial_planned_unavailable');
 
-  const row = rows.find(entry => keywordFitsTitle(entry.keyword, 'editorial-calendar/planned'));
+  const row = rows.find(entry => isEligibleBlogKeyword(entry.keyword, 'editorial-calendar/planned'));
   return row ? { keyword: row.keyword, ...toBrief(row) } : null;
 }
 
@@ -102,7 +102,7 @@ export async function getAvailableEditorialReserves(existingKeywords: string[], 
   const entries: PlannedEntry[] = [];
   for (const row of rows) {
     const normalized = row.keyword.trim().toLowerCase();
-    if (!normalized || seen.has(normalized) || !keywordFitsTitle(row.keyword, 'editorial-calendar/reserve')) continue;
+    if (!normalized || seen.has(normalized) || !isEligibleBlogKeyword(row.keyword, 'editorial-calendar/reserve')) continue;
     seen.add(normalized);
     entries.push({ keyword: row.keyword, ...toBrief(row) });
   }

@@ -1,7 +1,7 @@
 import { google } from 'googleapis';
 import { FatalError } from 'workflow';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
-import { keywordFitsTitle } from './keyword-title';
+import { isEligibleBlogKeyword } from './keyword-title';
 import { getNextSeedKeyword, SEED_KEYWORDS } from './seed-keywords';
 
 function getDayOfYear(): number {
@@ -15,7 +15,7 @@ export function getSeedSkippingPublished(existingKeywords: string[], dayOfYear =
   const published = new Set(existingKeywords.map(k => k.toLowerCase()));
   for (let i = 0; i < SEED_KEYWORDS.length; i++) {
     const candidate = getNextSeedKeyword(dayOfYear + i);
-    if (!published.has(candidate.toLowerCase()) && keywordFitsTitle(candidate, 'gsc/seed')) return candidate;
+    if (!published.has(candidate.toLowerCase()) && isEligibleBlogKeyword(candidate, 'gsc/seed')) return candidate;
   }
   return undefined;
 }
@@ -40,7 +40,7 @@ export function pickTopEligibleGscKeyword(
     })
     .sort((a, b) => (b.impressions ?? 0) - (a.impressions ?? 0))
     .map(row => row.keys?.[0]?.trim() ?? '')
-    .find(query => keywordFitsTitle(query, 'gsc'));
+    .find(query => isEligibleBlogKeyword(query, 'gsc'));
 }
 
 function summarizeGscFailure(error: unknown): { reason: 'invalid_grant' | 'request_failed'; status?: number } {

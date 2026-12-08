@@ -387,6 +387,15 @@ describe('REGRESSÃO checklist 25/08/2026: estrutura precisa de 7-9 seções e 7
     expect(createMock).toHaveBeenCalledTimes(1);
   });
 
+  it('não substitui o título por uma keyword com promessa proibida', async () => {
+    const keyword = 'como contratar energia solar sem fidelidade';
+    createMock.mockResolvedValue({ choices: [{ message: {
+      content: JSON.stringify({ ...ESTRUTURA_VALIDA, title: 'Como contratar energia solar' }),
+    } }] });
+
+    await expect(generateArticleStructure(keyword)).rejects.toThrow('deepseek_structure_failed');
+  });
+
   it('estrutura sem a keyword no título é inválida', () => {
     expect(isValidStructure({ ...ESTRUTURA_VALIDA, title: 'Guia genérico sem o termo' }, 'placa solar')).toBe(false);
   });
