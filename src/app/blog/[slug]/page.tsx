@@ -33,6 +33,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${article.page_title ?? article.title} | ${AUTOBLOG_PROFILE.brand.name}`,
     description: article.meta_desc ?? undefined,
     alternates: { canonical: `${AUTOBLOG_PROFILE.brand.siteUrl}/blog/${slug}` },
+    twitter: {
+      card: 'summary_large_image',
+      site: '@CoesaSolar',
+      title: article.title,
+      description: article.meta_desc ?? undefined,
+      images: [article.cover_url ?? `${AUTOBLOG_PROFILE.brand.siteUrl}/og-image.png`],
+    },
     openGraph: {
       type: 'article',
       title: article.title,

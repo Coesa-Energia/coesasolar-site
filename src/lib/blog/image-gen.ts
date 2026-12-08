@@ -50,7 +50,7 @@ async function generateImageB64(prompt: string, size = '1536x1024', route = 'coe
       body: JSON.stringify({
         user: route,
         model: 'bytedance-seed/seedream-4.5',
-        prompt,
+        prompt: `${prompt}. Gere a imagem sem nenhum texto, letras, números, logotipos, selos ou certificados.`,
         resolution: '2K',
         aspect_ratio: size === '1024x1024' ? '1:1' : '16:9',
         n: 1,

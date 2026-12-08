@@ -83,12 +83,15 @@ export function buildArticleSchema(article: Article, brand: BrandRef): ArticleSc
  */
 export function extractFaq(content: string): FaqEntry[] {
   const faq: FaqEntry[] = [];
+  const legacyFaq: FaqEntry[] = [];
+  let hasFaqSection = false;
   let current: FaqEntry | null = null;
   let inFaqSection = false;
 
   const flush = () => {
     if (current && current.answer.trim()) {
-      faq.push({ question: stripMarkdown(current.question), answer: stripMarkdown(current.answer) });
+      const entries = inFaqSection ? faq : legacyFaq;
+      entries.push({ question: stripMarkdown(current.question), answer: stripMarkdown(current.answer) });
     }
   };
 
@@ -100,6 +103,7 @@ export function extractFaq(content: string): FaqEntry[] {
       flush();
       const title = h2[1].trim();
       inFaqSection = /^perguntas frequentes$/i.test(title);
+      hasFaqSection ||= inFaqSection;
       current = title.endsWith('?') ? { question: title, answer: '' } : null;
       continue;
     }
@@ -121,7 +125,7 @@ export function extractFaq(content: string): FaqEntry[] {
   }
 
   flush();
-  return faq;
+  return hasFaqSection ? faq : legacyFaq;
 }
 
 export interface BreadcrumbSchema {

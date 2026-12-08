@@ -32,7 +32,7 @@ import { runQualityGateLoop, type QualityGateResult, type JudgeIssue } from '@/l
 import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
 import { scoreInternalLinks } from '@/lib/blog/internal-links';
 import { distributeArticle, buildDistributionArticle } from '@/lib/blog/distribution';
-import { CONTRACT_TERMS, findForbiddenClaims } from '@/lib/blog/forbidden-claims';
+import { CONTRACT_TERMS, findForbiddenArticleContent, findForbiddenClaims } from '@/lib/blog/forbidden-claims';
 import { isEligibleBlogKeyword } from '@/lib/blog/keyword-title';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 
@@ -162,8 +162,9 @@ export async function qualityGateAndPublishStep(
     return rebuildContent({ ...a, bodies });
   };
 
-  const [metadataClaim] = [article.title, article.page_title, article.meta_desc, article.cover_alt]
+  const metadataClaims = (a: ArticleWithSections) => [a.slug, a.title, a.page_title, a.meta_desc, a.cover_alt]
     .flatMap(field => findForbiddenClaims(field ?? ''));
+  const [metadataClaim] = metadataClaims(article);
   if (metadataClaim) return { error: `forbidden_contract_claim:${metadataClaim}` };
 
   const gateResult = await runQualityGateLoop<GateContent>(
@@ -224,6 +225,12 @@ export async function qualityGateAndPublishStep(
     console.warn(`[workflow/generate-article] Publicando mesmo assim com ${finalWordCount} palavras (piso ${MIN_ACCEPTABLE_ARTICLE_WORDS}) — piso de palavras não bloqueia mais publicação.`);
     warnings.push(warning);
   }
+
+  const [finalMetadataClaim] = metadataClaims(finalArticle);
+  if (finalMetadataClaim) return { error: `forbidden_contract_claim:${finalMetadataClaim}` };
+
+  const contentError = findForbiddenArticleContent(finalContentWithCtas, finalArticle.cover_alt ?? undefined);
+  if (contentError) return { error: contentError };
 
   const finalSlug = await insertArticle({
     slug: finalArticle.slug,

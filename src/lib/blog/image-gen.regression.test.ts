@@ -47,6 +47,7 @@ describe('REGRESSÃO checklist 25/08/2026: generateAndUploadBodyImages preserva 
     expect(JSON.parse(String(request.body))).toMatchObject({
       model: 'bytedance-seed/seedream-4.5',
       user: 'coesasolar/blog/cover',
+      prompt: expect.stringContaining('sem nenhum texto, letras, números, logotipos, selos ou certificados'),
       resolution: '2K',
       aspect_ratio: '16:9',
       n: 1,
@@ -64,6 +65,11 @@ describe('REGRESSÃO checklist 25/08/2026: generateAndUploadBodyImages preserva 
 
     const result = await generateAndUploadBodyImages(['prompt 0', 'prompt 1', 'prompt 2'], 'slug', 'kw');
 
+    const request = generateMock.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(request.body))).toMatchObject({
+      user: 'coesasolar/blog/body-image',
+      prompt: expect.stringContaining('sem nenhum texto, letras, números, logotipos, selos ou certificados'),
+    });
     expect(result).toHaveLength(3);
     expect(result[0]).toEqual({ url: 'https://x/s0.webp', alt: 'kw — ilustração 1' });
     expect(result[1]).toBeNull(); // nunca deslocado pra posição 1 vindo da seção 2

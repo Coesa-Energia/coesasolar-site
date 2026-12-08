@@ -1,18 +1,65 @@
 export const CONTRACT_TERMS = 'Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.';
 
-export const CONTRACT_CLAIM_RULE = `Proibido usar “sem fidelidade”, “plano sem fidelidade”, “sem multa”, “sem taxa de cancelamento”, “cancele/cancelar/cancela quando quiser” ou flexões equivalentes, e “contrato de 5 anos” ou “fidelidade de 5 anos” (inclusive com o número por extenso). Se precisar citar o assunto, use exatamente: “${CONTRACT_TERMS}”`;
+export const CONTRACT_CLAIM_RULE = `Proibido usar “sem fidelidade”, “plano sem fidelidade”, “sem multa”, “cancelar sem pagar multa”, “cancele a qualquer momento”, “sem taxa de cancelamento”, “cancele/cancelar/cancela quando quiser” ou flexões equivalentes, e “contrato de 5 anos” ou “fidelidade de 5 anos” (inclusive com o número por extenso). Se precisar citar o assunto, use exatamente: “${CONTRACT_TERMS}”`;
 
-const CLAIMS = /\b(?:sem (?:fidelidade|multas?|taxas? de cancelamento)|cancel\w*(?: \w+){0,3} quando (?:voce |bem )?quis\w*|(?:contratos?|fidelidade) de (?:5|cinco)(?: 5| cinco)? anos)\b/g;
+const CLAIMS = /\b(?:sem (?:fidelidade|(?:pagar )?(?:nenhuma )?multas?|cobranca de multa|taxas? de cancelamento)|(?:isent[oa]s?|livres?) de multa|nao (?:ha|tem|cobra) multa|(?:cancel\w*|sair)(?: \w+){0,3} (?:quando (?:voce |bem )?quis\w*|quando bem entender|a qualquer (?:momento|hora|tempo)\b(?! com multa\b))|(?:contratos?|fidelidade) de (?:5|cinco)(?: 5| cinco)? anos)\b/g;
 
-export function findForbiddenClaims(text: string): string[] {
-  const normalized = text.toLowerCase().normalize('NFD')
-    .replace(/\p{M}/gu, '')
+function foldAccents(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+function stripMarkup(text: string, blockSeparator: string): string {
+  return text
     .replace(/&nbsp;|&#160;|&#xa0;/gi, ' ')
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\/?(?:br|p|div|li|h[1-6])\b(?:[^<>"']|"[^"]*"|'[^']*')*>/g, ' ')
-    .replace(/<\/?[a-z][\w:-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/g, '')
-    .replace(/\]\([^\n)]*\)/g, ']')
+    .replace(/<\/?(?:br|p|div|li|h[1-6])\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi, blockSeparator)
+    .replace(/<\/?[a-z][\w:-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/gi, '')
+    .replace(/\]\([^\n)]*\)/g, ']');
+}
+
+export function findForbiddenClaims(text: string): string[] {
+  const normalized = stripMarkup(foldAccents(text.toLowerCase()), ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
   return [...new Set(normalized.match(CLAIMS) ?? [])];
+}
+
+const INTERNAL_NOTE = /\b(?:antes da publicacao|e necessario conferir eventuais mudancas|nota interna|revisar antes|lorem ipsum)\b|\[\s*inserir\b/i;
+const IMAGE_CLAIM = /\b(?:selos?|certificad[oa]s?|certificac(?:ao|oes)|aprovad[oa]s? pela aneel)\b/;
+const DISCOUNT = /\b(?:ate\s+)?(?:desconto de\s+(?:ate\s+)?20\s*%|20\s*%\s+de desconto\b)/g;
+
+export function findForbiddenArticleContent(content: string, coverAlt = ''): string | undefined {
+  const visibleText = foldAccents(stripMarkup(content, '\n')).replace(/[*_`]/g, '');
+  const note = visibleText.replace(/\s+/g, ' ').match(INTERNAL_NOTE)?.[0]
+    ?? visibleText.match(/\bTODO\b/)?.[0];
+  if (note) return `internal_note:${note.toLowerCase()}`;
+
+  const normalized = visibleText.toLowerCase();
+  const statements = normalized.split(/\n\s*\n/).flatMap(block => {
+    const lines = block.split(/\r?\n/);
+    return lines.some(line => line.includes('|')) ? lines : block.split(/[.!?;](?=\s|$)/);
+  });
+  for (const statement of statements) {
+    if (/\bbifasic\w*\b/.test(statement) && /\b50\s*kwh\b/.test(statement)
+      && !/\b(?:tres|3)\s+(?:condutores|fios)\b/.test(statement)) {
+      return 'unqualified_biphasic_50_kwh';
+    }
+  }
+
+  const imageLabels = [
+    coverAlt,
+    ...Array.from(content.matchAll(/!\[([^\]]*)\]\([^\s)]+(?:[ \t]+["']([^"'\n]*)["'])?\)[ \t]*(?:\r?\n[ \t]*(?:\r?\n[ \t]*)?((?:[_*]|legenda:)[^\n]+))?/gi),
+      ([, alt, title, caption]) => [alt, title, caption]).flat(),
+    ...Array.from(content.matchAll(/<img\b[^>]*?\balt\s*=\s*(["'])(.*?)\1[^>]*>|<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/gi),
+      ([, , alt, caption]) => alt ?? caption),
+  ];
+  for (const label of imageLabels) {
+    const claim = foldAccents(stripMarkup(label ?? '', ' ').toLowerCase())
+      .replace(/[^a-z0-9]+/g, ' ').match(IMAGE_CLAIM)?.[0];
+    if (claim) return `forbidden_image_claim:${claim}`;
+  }
+
+  for (const [claim] of normalized.replace(/\s+/g, ' ').matchAll(DISCOUNT)) {
+    if (!/\bate\b/.test(claim)) return `fixed_discount_claim:${claim}`;
+  }
 }
