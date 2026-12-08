@@ -1,4 +1,4 @@
-// REGRESSÃO 02/10/2026 — auditoria SEO completa de coesasolar.com.br:
+// REGRESSÃO 02/10/2026 — auditoria SEO completa de coesaenergia.com.br:
 // (1) soft-404 sitewide: o catch-all entregava o SPA (HTTP 200) para QUALQUER caminho,
 //     inclusive inexistente (/pagina-inexistente-xyz, /wp-sitemap.xml, /.well-known/*);
 // (2) home com BAILOUT_TO_CLIENT_SIDE_RENDERING: `dynamic(App, { ssr: false })` no

@@ -40,6 +40,14 @@ describe('REGRESSÃO 21/10/2026: GSC não exige cinco opções para resolver uma
     ], ['já publicada'])).toBe('energia solar para comércio');
   });
 
+  it('pula a consulta mais popular quando a keyword normalizada excede o limite', () => {
+    const longQuery = 'como projetar a economia com energia solar por assinatura para consumo sazonal';
+    expect(pickTopEligibleGscKeyword([
+      { keys: [longQuery], position: 8, impressions: 1000 },
+      { keys: ['energia solar para comércio'], position: 12, impressions: 40 },
+    ], [])).toBe('energia solar para comércio');
+  });
+
   it('prioriza impressões sem aceitar posição fora de 4–30', () => {
     expect(pickTopEligibleGscKeyword([
       { keys: ['posição ruim'], position: 31, impressions: 1000 },
@@ -87,7 +95,9 @@ describe('falha de renovação da credencial GSC', () => {
   it('usa a última pauta inédita de reserva quando o Google rejeita a credencial', async () => {
     query.mockRejectedValue(new Error('invalid_grant'));
 
-    await expect(fetchTopKeyword(SEED_KEYWORDS.slice(0, -1))).resolves.toBe(SEED_KEYWORDS.at(-1));
+    const eligibleSeed = 'energia solar por assinatura como funciona';
+    const published = SEED_KEYWORDS.filter(keyword => keyword !== eligibleSeed && keyword !== SEED_KEYWORDS.at(-1));
+    await expect(fetchTopKeyword(published)).resolves.toBe(eligibleSeed);
   });
 
   it('preserva a resolução normal para indisponibilidade transitória e para consultas elegíveis', async () => {

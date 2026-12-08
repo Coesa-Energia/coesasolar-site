@@ -9,7 +9,7 @@ import { PUBLIC_DISCOUNT_LABEL } from "@/lib/public-discount"
 import { formatarValor, lerValorIndicado } from "./beneficio"
 import { FormularioIndicacao } from "./FormularioIndicacao"
 
-// Página do link pessoal de indicação (coesasolar.com.br/i/arthur_azevedo27). Cada cliente da Coesa tem o seu link
+// Página do link pessoal de indicação (coesaenergia.com.br/i/arthur_azevedo27). Cada cliente da Coesa tem o seu link
 // (gerado no AIOS, lib/indicacoes/codigos.ts). A página pergunta ao AIOS o nome de quem indicou e embute o formulário
 // "indicacao-amigo" com o código: o lead chega ao Bitrix "Indicado por ..." e a indicação conta para quem indicou.
 // Código que não existe (ou AIOS fora do ar): a página funciona igual, com o texto genérico.

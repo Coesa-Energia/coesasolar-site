@@ -375,6 +375,18 @@ describe('REGRESSÃO checklist 25/08/2026: estrutura precisa de 7-9 seções e 7
     const reasons = describeStructureInvalidity({ ...ESTRUTURA_VALIDA, faq: faqCurta }, 'placa solar');
     expect(reasons).toContain(`faq_0_answer_3_palavras_fora_de_${FAQ_ANSWER_MIN_WORDS}-${FAQ_ANSWER_MAX_WORDS}`);
   });
+  it('recupera o título abreviado de uma keyword longa na primeira tentativa', async () => {
+    const keyword = 'como comparar planos de energia solar para pequenos bares';
+    createMock.mockResolvedValueOnce({ choices: [{ message: {
+      content: JSON.stringify({ ...ESTRUTURA_VALIDA, title: 'Como comparar planos de energia solar' }),
+    } }] });
+
+    await expect(generateArticleStructure(keyword)).resolves.toMatchObject({
+      title: 'Como comparar planos de energia solar para pequenos bares',
+    });
+    expect(createMock).toHaveBeenCalledTimes(1);
+  });
+
   it('estrutura sem a keyword no título é inválida', () => {
     expect(isValidStructure({ ...ESTRUTURA_VALIDA, title: 'Guia genérico sem o termo' }, 'placa solar')).toBe(false);
   });

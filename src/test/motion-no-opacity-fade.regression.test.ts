@@ -8,7 +8,7 @@ import { join } from 'node:path';
  * framer-motion pausa animações (WAAPI/rAF) quando a aba fica em background —
  * uma interrupção nesse instante (troca de aba, notificação, captura de tela)
  * trava `opacity` no valor inicial pra sempre, porque `whileInView`/`animate`
- * com `once: true` nunca reavalia. Reproduzido ao vivo em coesasolar.com.br
+ * com `once: true` nunca reavalia. Reproduzido ao vivo em coesaenergia.com.br
  * (11/09/2026): título e parágrafo da seção "Economize sem complicação"
  * ficaram com opacity:0 permanente após um scroll real interrompido.
  *

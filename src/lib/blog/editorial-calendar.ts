@@ -4,6 +4,8 @@
 // hoje ou antes; data futura espera, e o dia sem pauta cai no seed).
 import { getServiceClient, readAllBlogRows } from '@/lib/blog/supabase-blog';
 
+import { keywordFitsTitle } from './keyword-title';
+
 const getClient = getServiceClient;
 
 export interface EditorialBrief {
@@ -68,20 +70,17 @@ function toBrief(row: PlannedRow): EditorialBrief {
 export async function getNextPlannedEntry(): Promise<PlannedEntry | null> {
   const supabase = getClient();
   const today = new Date().toISOString().slice(0, 10);
-  const { data, error } = await supabase
+  const rows = await readAllBlogRows<PlannedRow>((from, to) => supabase
     .from('coesa_editorial_calendar')
-    .select('keyword, related_keywords, competitors, attention_points, scheduled_date, status')
+    .select('keyword, related_keywords, competitors, attention_points', { count: 'exact' })
     .eq('status', 'planned')
-    // NULL = pauta sem data (publica na próxima janela do cron). `today` vem de
-    // toISOString().slice(0,10) — formato [0-9-]{10}, sem risco de injeção no .or().
     .or(`scheduled_date.is.null,scheduled_date.lte.${today}`)
     .order('scheduled_date', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+    .order('id', { ascending: true })
+    .range(from, to), 'editorial_planned_unavailable');
 
-  if (error || !data) return null;
-  const row = data as PlannedRow;
-  return { keyword: row.keyword, ...toBrief(row) };
+  const row = rows.find(entry => keywordFitsTitle(entry.keyword, 'editorial-calendar/planned'));
+  return row ? { keyword: row.keyword, ...toBrief(row) } : null;
 }
 
 export async function getAvailableEditorialReserves(existingKeywords: string[], signal?: AbortSignal): Promise<PlannedEntry[]> {
@@ -103,7 +102,7 @@ export async function getAvailableEditorialReserves(existingKeywords: string[], 
   const entries: PlannedEntry[] = [];
   for (const row of rows) {
     const normalized = row.keyword.trim().toLowerCase();
-    if (!normalized || seen.has(normalized)) continue;
+    if (!normalized || seen.has(normalized) || !keywordFitsTitle(row.keyword, 'editorial-calendar/reserve')) continue;
     seen.add(normalized);
     entries.push({ keyword: row.keyword, ...toBrief(row) });
   }
