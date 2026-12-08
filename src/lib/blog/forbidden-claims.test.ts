@@ -39,7 +39,6 @@ describe('findForbiddenClaims', () => {
     'Contrato de 15 anos.',
     'Payback em cinco anos.',
     'Garantia de 5 anos dos painéis.',
-    'Você pode cancelar a qualquer momento com multa.',
   ])(
     'permite %s', text => expect(findForbiddenClaims(text)).toEqual([]),
   );
@@ -62,6 +61,15 @@ describe('findForbiddenClaims', () => {
     ['cancelar quando bem entender', 'cancelar quando bem entender'],
     ['sair quando quiser', 'sair quando quiser'],
     ['sair a qualquer momento', 'sair a qualquer momento'],
+    ['cancele a qualquer momento com multa zero', 'cancele a qualquer momento'],
+    ['sair a qualquer momento com multa reduzida', 'sair a qualquer momento'],
+    ['Você pode cancelar a qualquer momento com multa.', 'cancelar a qualquer momento'],
+    ['saia quando quiser', 'saia quando quiser'],
+    ['saia a qualquer momento', 'saia a qualquer momento'],
+    ['sem cobrança de multas', 'sem cobranca de multas'],
+    ['isenção de multa', 'isencao de multa'],
+    ['não existe multa', 'nao existe multa'],
+    ['sem qualquer multa', 'sem qualquer multa'],
   ])('detecta variantes de %s', (text, claim) => {
     const unaccented = text.normalize('NFD').replace(/\p{M}/gu, '');
     for (const variant of [text, unaccented, text.toUpperCase().replace(' ', '<br>\n<strong>') + '</strong>']) {
@@ -77,8 +85,9 @@ describe('findForbiddenClaims', () => {
   });
 
   it('detecta ambas as promessas juntas', () => {
-    expect(findForbiddenClaims('pode cancelar a qualquer momento sem multa'))
-      .toEqual(['cancelar a qualquer momento', 'sem multa']);
+    const claims = findForbiddenClaims('pode cancelar a qualquer momento sem multa');
+    expect(claims).toContain('sem multa');
+    expect(claims).toEqual(['cancelar a qualquer momento', 'sem multa']);
   });
 
   it('devolve todas as promessas distintas', () => {
@@ -89,13 +98,19 @@ describe('findForbiddenClaims', () => {
 describe('findForbiddenArticleContent', () => {
   it.each([
     'antes da publicação', 'é necessário conferir eventuais mudanças', 'nota interna',
-    'revisar antes', 'TODO', '[inserir', 'lorem ipsum',
+    'revisar antes', '[inserir', 'lorem ipsum',
   ])('bloqueia a nota interna %s', note => {
     expect(findForbiddenArticleContent(note)).toBe(`internal_note:${note.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()}`);
   });
 
+  it.each(['TODO: conferir fonte', '[TODO] conferir fonte'])('bloqueia o marcador %s', content => {
+    expect(findForbiddenArticleContent(content)).toBe('internal_note:todo');
+  });
+
   it.each([
     'A ligação bifásica cobra 50 kWh.',
+    '- Bifásica: 50 kWh\n- Trifásica a 3 fios: 100 kWh',
+    '* Bifásica:\n  50 kWh\n* Trifásica a 3 fios: 100 kWh',
     'A ligação bifásica cobra\n50 kWh.',
     '| Bifásica | 50 kWh |\n| Trifásica a 3 fios | 100 kWh |',
     'A ligação bifásica cobra 50 kWh. A ligação pode ter três fios.',
@@ -113,13 +128,21 @@ describe('findForbiddenArticleContent', () => {
     expect(findForbiddenArticleContent(content)).toBe(`forbidden_image_claim:${claim}`);
   });
 
-  it.each(['20% de desconto', 'desconto de 20%'])('bloqueia desconto fixo em %s', claim => {
-    expect(findForbiddenArticleContent(`Receba **${claim}**.`)).toBe(`fixed_discount_claim:${claim}`);
+  it.each(['20% de desconto', 'desconto de 20%', 'desconto fixo de 20%', 'economize 20%', '20% off'])('bloqueia desconto fixo em %s', claim => {
+    expect(findForbiddenArticleContent(`**${claim.toUpperCase()}**.`)).toBe(`fixed_discount_claim:${claim}`);
+  });
+
+  it('bloqueia desconto fixo fora do bloco de código', () => {
+    const content = '```text\n20% de desconto\n```\n\nEconomize 20%.';
+    expect(findForbiddenArticleContent(content)).toBe('fixed_discount_claim:economize 20%');
   });
 
   it.each([
     'Conteúdo conferido em 08/12/2026. As regras podem mudar; consulte sempre o texto compilado da ANEEL.',
     'Todo consumidor pode consultar a fatura.',
+    'TODO MUNDO pode consultar a fatura.',
+    '- Monofásica ou bifásica a 2 fios: 30 kWh\n- Trifásica: 100 kWh\n- Exemplo: consumo de 50 kWh',
+    '| Monofásica ou bifásica a 2 fios | 30 kWh |\n| Exemplo de consumo | 50 kWh |',
     'Monofásica ou bifásica a 2 fios: 30 kWh',
     'Bifásica a 3 fios | 50 kWh',
     'A modalidade bifásica a três fios usa 50 kWh.',
@@ -131,6 +154,11 @@ describe('findForbiddenArticleContent', () => {
     'Desconto de até 20% sobre a energia compensada.',
     'R$ 400 × 20%',
     'teto de 20%',
+    'teto de 20% de desconto',
+    'Economize até 20%.',
+    '```text\nExemplo com desconto de 20% sobre R$ 400\n```',
+    '~~~text\nEconomize 20%\n~~~',
+    '<pre><code>20% de desconto</code></pre>',
   ])('permite %s', content => {
     expect(findForbiddenArticleContent(content, 'Painéis solares')).toBeUndefined();
   });

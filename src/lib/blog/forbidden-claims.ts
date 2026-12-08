@@ -2,7 +2,7 @@ export const CONTRACT_TERMS = 'Os planos com desconto têm fidelidade de 12 a 36
 
 export const CONTRACT_CLAIM_RULE = `Proibido usar “sem fidelidade”, “plano sem fidelidade”, “sem multa”, “cancelar sem pagar multa”, “cancele a qualquer momento”, “sem taxa de cancelamento”, “cancele/cancelar/cancela quando quiser” ou flexões equivalentes, e “contrato de 5 anos” ou “fidelidade de 5 anos” (inclusive com o número por extenso). Se precisar citar o assunto, use exatamente: “${CONTRACT_TERMS}”`;
 
-const CLAIMS = /\b(?:sem (?:fidelidade|(?:pagar )?(?:nenhuma )?multas?|cobranca de multa|taxas? de cancelamento)|(?:isent[oa]s?|livres?) de multa|nao (?:ha|tem|cobra) multa|(?:cancel\w*|sair)(?: \w+){0,3} (?:quando (?:voce |bem )?quis\w*|quando bem entender|a qualquer (?:momento|hora|tempo)\b(?! com multa\b))|(?:contratos?|fidelidade) de (?:5|cinco)(?: 5| cinco)? anos)\b/g;
+const CLAIMS = /\b(?:sem (?:fidelidade|(?:pagar )?(?:(?:nenhuma|qualquer) )?multas?|cobranca de multas?|taxas? de cancelamento)|(?:isent[oa]s?|isencao|livres?) de multa|nao (?:ha|tem|cobra|existe) multas?|(?:cancel\w*|sair|saia)(?: \w+){0,3} (?:quando (?:voce |bem )?quis\w*|quando bem entender|a qualquer (?:momento|hora|tempo))|(?:contratos?|fidelidade) de (?:5|cinco)(?: 5| cinco)? anos)\b/g;
 
 function foldAccents(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '');
@@ -26,20 +26,22 @@ export function findForbiddenClaims(text: string): string[] {
 
 const INTERNAL_NOTE = /\b(?:antes da publicacao|e necessario conferir eventuais mudancas|nota interna|revisar antes|lorem ipsum)\b|\[\s*inserir\b/i;
 const IMAGE_CLAIM = /\b(?:selos?|certificad[oa]s?|certificac(?:ao|oes)|aprovad[oa]s? pela aneel)\b/;
-const DISCOUNT = /\b(?:ate\s+)?(?:desconto de\s+(?:ate\s+)?20\s*%|20\s*%\s+de desconto\b)/g;
+const DISCOUNT = /\b(?:(?:teto de|ate)\s+)?(?:(?:desconto(?: fixo)? de|economize)\s+(?:ate\s+)?20\s*%|20\s*%\s+(?:de desconto|off)\b)/g;
 
 export function findForbiddenArticleContent(content: string, coverAlt = ''): string | undefined {
-  const visibleText = foldAccents(stripMarkup(content, '\n')).replace(/[*_`]/g, '');
+  const withoutMarkup = (text: string) => foldAccents(stripMarkup(text, '\n'));
+  const plainText = (text: string) => text.replace(/[*_`]/g, '');
+  const articleText = withoutMarkup(content);
+  const visibleText = plainText(articleText);
   const note = visibleText.replace(/\s+/g, ' ').match(INTERNAL_NOTE)?.[0]
-    ?? visibleText.match(/\bTODO\b/)?.[0];
+    ?? (/\bTODO\s*:|\[\s*TODO\s*\]/i.test(visibleText) ? 'todo' : undefined);
   if (note) return `internal_note:${note.toLowerCase()}`;
 
-  const normalized = visibleText.toLowerCase();
-  const statements = normalized.split(/\n\s*\n/).flatMap(block => {
+  const statements = articleText.toLowerCase().split(/\n\s*\n|\n(?=[ \t]*(?:[-+*]|\d+[.)])[ \t]+)/).flatMap(block => {
     const lines = block.split(/\r?\n/);
     return lines.some(line => line.includes('|')) ? lines : block.split(/[.!?;](?=\s|$)/);
   });
-  for (const statement of statements) {
+  for (const statement of statements.map(plainText)) {
     if (/\bbifasic\w*\b/.test(statement) && /\b50\s*kwh\b/.test(statement)
       && !/\b(?:tres|3)\s+(?:condutores|fios)\b/.test(statement)) {
       return 'unqualified_biphasic_50_kwh';
@@ -59,7 +61,10 @@ export function findForbiddenArticleContent(content: string, coverAlt = ''): str
     if (claim) return `forbidden_image_claim:${claim}`;
   }
 
-  for (const [claim] of normalized.replace(/\s+/g, ' ').matchAll(DISCOUNT)) {
-    if (!/\bate\b/.test(claim)) return `fixed_discount_claim:${claim}`;
+  const discountText = content
+    .replace(/^[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]{0,3}\1[`~]*[ \t]*\r?$|(?![\s\S]))/gm, '\n\n')
+    .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, '\n\n');
+  for (const [claim] of plainText(withoutMarkup(discountText)).toLowerCase().replace(/\s+/g, ' ').matchAll(DISCOUNT)) {
+    if (!/^teto de |\bate\b/.test(claim)) return `fixed_discount_claim:${claim}`;
   }
 }

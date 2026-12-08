@@ -33,6 +33,7 @@ import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
 import { scoreInternalLinks } from '@/lib/blog/internal-links';
 import { distributeArticle, buildDistributionArticle } from '@/lib/blog/distribution';
 import { CONTRACT_TERMS, findForbiddenArticleContent, findForbiddenClaims } from '@/lib/blog/forbidden-claims';
+import { normalizePublicDiscountClaim } from '@/lib/public-discount';
 import { isEligibleBlogKeyword } from '@/lib/blog/keyword-title';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 
@@ -162,10 +163,24 @@ export async function qualityGateAndPublishStep(
     return rebuildContent({ ...a, bodies });
   };
 
-  const metadataClaims = (a: ArticleWithSections) => [a.slug, a.title, a.page_title, a.meta_desc, a.cover_alt]
-    .flatMap(field => findForbiddenClaims(field ?? ''));
-  const [metadataClaim] = metadataClaims(article);
-  if (metadataClaim) return { error: `forbidden_contract_claim:${metadataClaim}` };
+  const metadataError = (a: ArticleWithSections): string | undefined => {
+    const coverAlt = normalizePublicDiscountClaim(a.cover_alt ?? '');
+    const fields = [
+      ...[a.slug.replace(/-/g, ' '), a.title, a.page_title, a.meta_desc]
+        .map(field => normalizePublicDiscountClaim(field ?? '')),
+      coverAlt,
+    ];
+    const [claim] = fields.flatMap(findForbiddenClaims);
+    if (claim) return `forbidden_contract_claim:${claim}`;
+
+    for (const field of fields) {
+      const error = findForbiddenArticleContent(field);
+      if (error) return error;
+    }
+    return findForbiddenArticleContent('', coverAlt);
+  };
+  const initialMetadataError = metadataError(article);
+  if (initialMetadataError) return { error: initialMetadataError };
 
   const gateResult = await runQualityGateLoop<GateContent>(
     { article, content: contentWithCtas },
@@ -226,10 +241,10 @@ export async function qualityGateAndPublishStep(
     warnings.push(warning);
   }
 
-  const [finalMetadataClaim] = metadataClaims(finalArticle);
-  if (finalMetadataClaim) return { error: `forbidden_contract_claim:${finalMetadataClaim}` };
+  const finalMetadataError = metadataError(finalArticle);
+  if (finalMetadataError) return { error: finalMetadataError };
 
-  const contentError = findForbiddenArticleContent(finalContentWithCtas, finalArticle.cover_alt ?? undefined);
+  const contentError = findForbiddenArticleContent(normalizePublicDiscountClaim(finalContentWithCtas));
   if (contentError) return { error: contentError };
 
   const finalSlug = await insertArticle({
