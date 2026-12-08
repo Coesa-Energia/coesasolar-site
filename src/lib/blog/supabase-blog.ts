@@ -1,4 +1,4 @@
-// Blog do coesasolar.com.br: tabelas prefixadas coesa_* no schema public
+// Blog do coesaenergia.com.br: tabelas prefixadas coesa_* no schema public
 // de um Supabase DEDICADO ao coesasolar (projeto sapsikmekwfwcnpyvzed,
 // regiao sa-east-1 — Sao Paulo, menor latencia do Brasil). Ate 24/08/2026
 // dividia banco com o CF Gauss (fvyknyvetpbxtdagrxqr) — desacoplado por

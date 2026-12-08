@@ -2,7 +2,11 @@
 import { createByokClient } from '@/lib/ai/byok';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 import { buildEditorialBriefSection, type EditorialBrief } from '@/lib/blog/editorial-calendar';
+import { MAX_TITLE_CHARS, normalizeKeywordText } from './keyword-title';
+import { CONTRACT_CLAIM_RULE, findForbiddenClaims } from './forbidden-claims';
 import type { JudgeIssue } from '@/lib/blog/quality-gate';
+
+export { normalizeKeywordText } from './keyword-title';
 
 export interface ArticleContent {
   title: string;
@@ -14,6 +18,8 @@ export interface ArticleContent {
   category?: string | null;
   content: string;
 }
+
+const MIN_KEYWORD_LENGTH_FOR_TITLE_FALLBACK = 51;
 
 const { brand, editorial, cta } = AUTOBLOG_PROFILE;
 
@@ -40,7 +46,7 @@ ao fim. Cada H2, exemplo e o fechamento reforçam essa única ideia — nada de 
 - Informacional amplo → guia definitivo, denso e completo.
 
 ## ESTRUTURA OBRIGATÓRIA
-1. H1 com a keyword nas PRIMEIRAS palavras (máx 60 chars). Promessa concreta, não
+1. H1 com a keyword nas PRIMEIRAS palavras (máx ${MAX_TITLE_CHARS} chars). Promessa concreta, não
    rótulo genérico — "Guia sobre X" é fraco, "Como Resolver X sem Y" é forte.
 2. LEAD em exatamente 3 parágrafos:
    - Parágrafo 1: a keyword aparece já na primeira frase. Abra com UM destes gatilhos,
@@ -79,6 +85,7 @@ ao fim. Cada H2, exemplo e o fechamento reforçam essa única ideia — nada de 
   e a posição do artigo.
 
 ## REGRAS
+- ${CONTRACT_CLAIM_RULE}
 - Mínimo 2 sinais de E-E-A-T: experiência prática, dado de mercado com fonte,
   norma técnica, ou posicionamento honesto (reconhecer limitações quando verdadeiro).
 - Dados concretos > percentuais vagos: "R$ 3.200/mês" em vez de "até 40%".
@@ -182,8 +189,8 @@ ${editorial.businessDescription}. Público: ${editorial.audience}.
 Gere a ESTRUTURA de um artigo (não o texto completo). Retorne SOMENTE JSON válido:
 
 {
-  "title": "Título H1 com a keyword nas primeiras palavras (máx 60 chars), promessa concreta",
-  "page_title": "Título para aba/Google (máx 60 chars, keyword no início)",
+  "title": "Título H1 com a keyword nas primeiras palavras (máx ${MAX_TITLE_CHARS} chars), promessa concreta",
+  "page_title": "Título para aba/Google (máx ${MAX_TITLE_CHARS} chars, keyword no início)",
   "slug": "slug-kebab-case-com-a-keyword-max-6-palavras-sem-artigos",
   "meta_desc": "Keyword + ganho concreto do clique (máx 155 chars, sem ponto final)",
   "cover_image_prompt": "Cena fotorrealista em inglês, sem texto na imagem, sem logos, high quality, 4k",
@@ -219,6 +226,7 @@ REGRAS OBRIGATÓRIAS:
 - summary_bullets: 3 a 5 frases CURTAS, cada uma auto-contida (entrega a ideia sozinha, sem depender
   do resto do artigo) — vira o box "Em resumo" citável por IA de busca.
 - cover_image_prompt e image_prompt de cada seção sempre em inglês, fotorrealista, sem texto/logo.
+- ${CONTRACT_CLAIM_RULE}
 - Manter a persona, tom e vocabulário proibido do prompt de redação do ${brand.name}.
 - Seja DIRETO: esta etapa é só planejamento, não é o artigo final. Não elabore demais.`;
 
@@ -272,16 +280,6 @@ export function parseStructure(text: string): ArticleStructure | null {
  *  Pena?" (o ":" entre "compartilhada" e "vale" quebrava o `includes`) e o pipeline
  *  ficava preso no seed sem publicar. A keyword continua precisando aparecer na ordem;
  *  só o sinal gráfico deixa de reprovar. */
-export function normalizeKeywordText(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 // REGRESSÃO 02/09/2026: a comparação por substring contígua (mesmo já tolerando pontuação
 // desde 26/08) ainda reprovava título gramaticalmente correto que insere uma preposição
 // natural entre palavras da keyword — achado real: keyword "desconto na conta de luz Minas
@@ -437,6 +435,15 @@ export async function generateArticleStructure(
     }
     console.warn(`[deepseek] tentativa ${attempt} de estrutura (${model}) levou ${Math.round((Date.now() - tAttempt) / 1000)}s`);
     const structure = parseStructure(text);
+    const normalizedLength = normalizeKeywordText(keyword).length;
+    if (typeof structure?.title === 'string' && structure.title &&
+        normalizedLength >= MIN_KEYWORD_LENGTH_FOR_TITLE_FALLBACK && normalizedLength <= MAX_TITLE_CHARS &&
+        (structure.title.length > MAX_TITLE_CHARS || !titleContainsKeywordInOrder(structure.title, keyword)) &&
+        findForbiddenClaims(structure.title).length === 0 && findForbiddenClaims(keyword).length === 0) {
+      const cleanedKeyword = keyword.normalize('NFC').trim().replace(/\s+/g, ' ');
+      const fallback = cleanedKeyword.length <= MAX_TITLE_CHARS ? cleanedKeyword : normalizeKeywordText(keyword);
+      structure.title = fallback.charAt(0).toUpperCase() + fallback.slice(1);
+    }
     if (structure && isValidStructure(structure, keyword)) return structure;
     previousFailureReasons = describeStructureInvalidity(structure, keyword);
     // REGRESSÃO 02/09/2026: sem isso não dava pra saber SE era content vazio (reasoning
@@ -469,6 +476,7 @@ Persona: ${editorial.persona}. Tom: ${editorial.tone}.
 
 Escreva SOMENTE o corpo desta seção em markdown — SEM o título H2 (será adicionado por fora),
 SEM front-matter, SEM comentários. Regras:
+- ${CONTRACT_CLAIM_RULE}
 - NUNCA use "## " (H2) dentro do corpo — mesmo se o brief cobrir mais de um sub-tema, o H2
   desta seção já existe por fora. Se precisar de sub-divisão, use "### " (H3).
 - Parágrafos máx 4 linhas, uma ideia por parágrafo.
@@ -762,8 +770,8 @@ export function fixSimpleValidationIssues<T extends ArticleContent>(
 ): T {
   const fixed = { ...article };
   const truncateTitle = (value: string): string => {
-    if (value.length <= 60) return value;
-    const hardCut = value.slice(0, 60).trimEnd();
+    if (value.length <= MAX_TITLE_CHARS) return value;
+    const hardCut = value.slice(0, MAX_TITLE_CHARS).trimEnd();
     const lastSpace = hardCut.lastIndexOf(' ');
     const wordCut = lastSpace >= 40 ? hardCut.slice(0, lastSpace) : hardCut;
     return wordCut.replace(/[\s,:;–—-]+$/u, '');
@@ -813,8 +821,8 @@ ${buildInternalLinksSection(internalLinks)}
 
 Retorne SOMENTE um JSON válido (sem markdown ao redor, sem texto antes ou depois):
 {
-  "title": "Título H1 editorial com a keyword nas primeiras palavras (máx 60 chars)",
-  "page_title": "Título para a aba do navegador/Google (máx 60 chars, keyword no início) — pode divergir do title se o H1 for mais editorial",
+  "title": "Título H1 editorial com a keyword nas primeiras palavras (máx ${MAX_TITLE_CHARS} chars)",
+  "page_title": "Título para a aba do navegador/Google (máx ${MAX_TITLE_CHARS} chars, keyword no início) — pode divergir do title se o H1 for mais editorial",
   "slug": "slug-kebab-case-com-a-keyword-max-6-palavras-sem-artigos",
   "meta_desc": "Keyword + resultado concreto que o leitor GANHA ao clicar (máx 155 chars, sem ponto final) — deve convencer o clique, não só descrever",
   "image_prompt": "Cena fotorrealista em inglês para o tema, sem texto na imagem, sem logos, high quality, 4k",
@@ -826,8 +834,8 @@ Retorne SOMENTE um JSON válido (sem markdown ao redor, sem texto antes ou depoi
 CHECKLIST interno antes de gerar (valide cada item):
 - [ ] Uma única grande ideia sustenta o artigo do início ao fim
 - [ ] Formato escolhido combina com o tipo da keyword (guia/comparativo/lista/FAQ)
-- [ ] H1 ≤ 60 chars, keyword nas primeiras palavras, promessa concreta (não rótulo genérico)
-- [ ] page_title ≤ 60 chars, keyword no início (pode divergir do H1 editorial)
+- [ ] H1 ≤ ${MAX_TITLE_CHARS} chars, keyword nas primeiras palavras, promessa concreta (não rótulo genérico)
+- [ ] page_title ≤ ${MAX_TITLE_CHARS} chars, keyword no início (pode divergir do H1 editorial)
 - [ ] Primeira frase do lead contém a keyword e abre com gatilho emocional (estatística/pergunta/analogia/citação/história/polêmica)
 - [ ] Lead: exatamente 3 parágrafos (dor → contexto → promessa)
 - [ ] Slug contém a keyword
@@ -1066,7 +1074,7 @@ const OUTLINE_SYSTEM = `Você planeja artigos de blog em português brasileiro p
 Persona: ${editorial.persona}
 Retorne SOMENTE um JSON válido (sem markdown ao redor):
 {
-  "title": "Título com a keyword nas primeiras palavras (máx 60 chars)",
+  "title": "Título com a keyword nas primeiras palavras (máx ${MAX_TITLE_CHARS} chars)",
   "h2s": ["H2 1", "H2 2", "H2 3", "H2 4", "H2 5"],
   "angle": "A grande ideia única do artigo em 1 frase"
 }

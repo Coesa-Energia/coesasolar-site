@@ -4,6 +4,7 @@
 // Falha → o pipeline regenera uma vez; se falhar de novo, publica com aviso.
 
 import { MIN_ACCEPTABLE_ARTICLE_WORDS, MIN_ARTICLE_WORDS, MIN_SECTIONS, MAX_SECTIONS } from './deepseek';
+import { MAX_TITLE_CHARS } from './keyword-title';
 export { MIN_ACCEPTABLE_ARTICLE_WORDS, MIN_ARTICLE_WORDS } from './deepseek';
 
 export interface ValidationInput {
@@ -75,8 +76,8 @@ export function validateArticle(input: ValidationInput): ValidationResult {
   }
 
   // 2. Título: ≤ 60 chars, keyword presente e nas primeiras palavras
-  if (title.length > 60) {
-    add('title_length', `Título com ${title.length} chars — máximo 60.`);
+  if (title.length > MAX_TITLE_CHARS) {
+    add('title_length', `Título com ${title.length} chars — máximo ${MAX_TITLE_CHARS}.`);
   }
   if (!normalize(title).includes(kw)) {
     add('title_keyword', 'Título sem a keyword.');
@@ -90,8 +91,8 @@ export function validateArticle(input: ValidationInput): ValidationResult {
 
   // 2b. page_title (se presente): ≤ 60 chars e keyword no início (título SEO da aba/Google)
   if (pageTitle) {
-    if (pageTitle.length > 60) {
-      add('page_title_length', `Page title com ${pageTitle.length} chars — máximo 60.`);
+    if (pageTitle.length > MAX_TITLE_CHARS) {
+      add('page_title_length', `Page title com ${pageTitle.length} chars — máximo ${MAX_TITLE_CHARS}.`);
     }
     if (!normalize(pageTitle).includes(kw)) {
       add('page_title_keyword', 'Page title sem a keyword.');

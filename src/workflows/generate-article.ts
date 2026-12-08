@@ -32,6 +32,8 @@ import { runQualityGateLoop, type QualityGateResult, type JudgeIssue } from '@/l
 import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
 import { scoreInternalLinks } from '@/lib/blog/internal-links';
 import { distributeArticle, buildDistributionArticle } from '@/lib/blog/distribution';
+import { CONTRACT_TERMS, findForbiddenClaims } from '@/lib/blog/forbidden-claims';
+import { isEligibleBlogKeyword } from '@/lib/blog/keyword-title';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 
 export type GenerateArticleResult = { slug: string | null; warnings?: string[]; error?: string };
@@ -53,7 +55,7 @@ export async function resolveKeywordAndBriefStep(): Promise<{
   'use step';
   try {
     const planned = await getNextPlannedEntry();
-    if (planned?.keyword) return { keyword: planned.keyword, brief: planned, usedEditorialReserve: false };
+    if (planned?.keyword && isEligibleBlogKeyword(planned.keyword, 'workflow/planned')) return { keyword: planned.keyword, brief: planned, usedEditorialReserve: false };
   } catch (err) {
     console.warn('[workflow/generate-article] Calendário indisponível:', err);
   }
@@ -62,13 +64,14 @@ export async function resolveKeywordAndBriefStep(): Promise<{
   let rejectedGrant: FatalError | undefined;
   try {
     const keyword = await fetchTopKeyword(existingKeywords);
-    if (keyword) return { keyword, brief: null, usedEditorialReserve: false };
+    if (keyword && isEligibleBlogKeyword(keyword, 'workflow/gsc')) return { keyword, brief: null, usedEditorialReserve: false };
   } catch (error) {
     if (!(error instanceof FatalError) || error.message !== 'gsc_invalid_grant_no_keyword') throw error;
     rejectedGrant = error;
   }
 
-  const [reserve] = await getAvailableEditorialReserves(existingKeywords);
+  const reserves = await getAvailableEditorialReserves(existingKeywords);
+  const reserve = reserves.find(entry => isEligibleBlogKeyword(entry.keyword, 'workflow/reserve'));
   if (reserve) return { keyword: reserve.keyword, brief: reserve, usedEditorialReserve: true };
   throw rejectedGrant ?? new Error('keyword_not_resolved');
 }
@@ -144,17 +147,24 @@ export async function qualityGateAndPublishStep(
   'use step';
   type GateContent = { article: ArticleWithSections; content: string };
 
-  const regenerateWithIssues = async ({ article: a }: GateContent, issues: JudgeIssue[]): Promise<GateContent> => {
-    const newBodies = await regenerateSectionsWithFeedback(keyword, a.structure, a.bodies, issues);
-    const newContent = assembleArticleMarkdown(a.structure, newBodies);
-    const revised = { ...a, bodies: newBodies, content: newContent };
+  const rebuildContent = (a: ArticleWithSections): GateContent => {
+    const newContent = assembleArticleMarkdown(a.structure, a.bodies);
     const regenBody = injectSectionImages(newContent, sectionImages);
     const regenWithInfographic = injectInfographic(
       regenBody,
       infographicUrl ? { url: infographicUrl, alt: `${keyword} — infográfico` } : null,
     );
-    return { article: revised, content: injectInlineCtas(regenWithInfographic, cta) };
+    return { article: { ...a, content: newContent }, content: injectInlineCtas(regenWithInfographic, cta) };
   };
+
+  const regenerateWithIssues = async ({ article: a }: GateContent, issues: JudgeIssue[]): Promise<GateContent> => {
+    const bodies = await regenerateSectionsWithFeedback(keyword, a.structure, a.bodies, issues);
+    return rebuildContent({ ...a, bodies });
+  };
+
+  const [metadataClaim] = [article.title, article.page_title, article.meta_desc, article.cover_alt]
+    .flatMap(field => findForbiddenClaims(field ?? ''));
+  if (metadataClaim) return { error: `forbidden_contract_claim:${metadataClaim}` };
 
   const gateResult = await runQualityGateLoop<GateContent>(
     { article, content: contentWithCtas },
@@ -183,6 +193,28 @@ export async function qualityGateAndPublishStep(
     finalContent = await regenerateWithIssues(finalContent, expandAllSections);
     finalWordCount = countArticleWords(finalContent.content);
   }
+
+  if (findForbiddenClaims(finalContent.content).length > 0) {
+    const { article: current } = finalContent;
+    const contractIssue = (section: string, claims: string[]): JudgeIssue => ({
+      severity: 'P0',
+      category: 'content_quality',
+      section,
+      problem: `Promessa contratual proibida: ${claims.join(', ')}.`,
+      fix_instruction: `Remova a promessa. Se precisar citar o assunto, use exatamente: "${CONTRACT_TERMS}"`,
+    });
+    const issues = current.structure.sections.flatMap((section, index) => {
+      const claims = findForbiddenClaims(current.bodies[index] ?? '');
+      return claims.length > 0 ? [contractIssue(section.h2, claims)] : [];
+    });
+    if (issues.length > 0) {
+      finalContent = await regenerateWithIssues(finalContent, issues);
+      finalWordCount = countArticleWords(finalContent.content);
+    }
+  }
+
+  const [remainingClaim] = findForbiddenClaims(finalContent.content);
+  if (remainingClaim) return { error: `forbidden_contract_claim:${remainingClaim}` };
 
   const finalArticle = finalContent.article;
   const finalContentWithCtas = finalContent.content;

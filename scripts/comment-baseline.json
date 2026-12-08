@@ -210,7 +210,7 @@
   "src/lib/blog/distribution.regression.test.ts": 4,
   "src/lib/blog/distribution.ts": 16,
   "src/lib/blog/editorial-calendar.regression.test.ts": 1,
-  "src/lib/blog/editorial-calendar.ts": 12,
+  "src/lib/blog/editorial-calendar.ts": 10,
   "src/lib/blog/gsc.regression.test.ts": 0,
   "src/lib/blog/gsc.ts": 4,
   "src/lib/blog/guest-posts.regression.test.ts": 1,

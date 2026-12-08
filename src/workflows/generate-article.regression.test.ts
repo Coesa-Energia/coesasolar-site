@@ -32,14 +32,19 @@ const checkOpenRouterBalance = vi.fn();
 vi.mock('@/lib/blog/openrouter-budget', () => ({ checkOpenRouterBalance }));
 
 const getNextPlannedEntry = vi.fn();
+const getAvailableEditorialReserves = vi.fn();
+const fetchTopKeyword = vi.fn();
 const saveOutlineStructure = vi.fn();
 vi.mock('@/lib/blog/editorial-calendar', () => ({
   getNextPlannedEntry,
+  getAvailableEditorialReserves,
   markPublished: vi.fn(),
   saveOutlineStructure,
 }));
-vi.mock('@/lib/blog/gsc', () => ({ fetchTopKeyword: vi.fn() }));
+vi.mock('@/lib/blog/gsc', () => ({ fetchTopKeyword }));
 const regenerateSectionsWithFeedback = vi.fn();
+const regenerateWithFeedback = vi.fn();
+const assembleArticleMarkdown = vi.fn(() => 'conteúdo regenerado');
 const generateArticleStructure = vi.fn();
 const writeSection = vi.fn();
 const buildArticleFromSections = vi.fn();
@@ -48,7 +53,8 @@ vi.mock('@/lib/blog/deepseek', () => ({
   writeSection,
   enrichSectionBriefs: vi.fn((sections: unknown) => sections),
   buildArticleFromSections,
-  assembleArticleMarkdown: vi.fn(() => 'conteúdo regenerado'),
+  assembleArticleMarkdown,
+  regenerateWithFeedback,
   regenerateSectionsWithFeedback,
   injectSectionImages: vi.fn((content: string) => content),
   fixSimpleValidationIssues: vi.fn((article: unknown) => article),
@@ -81,6 +87,7 @@ vi.mock('next/cache', () => ({ revalidatePath }));
 
 const {
   checkBalanceStep,
+  resolveKeywordAndBriefStep,
   qualityGateAndPublishStep,
   recordFailureStep,
   generateArticleWorkflow,
@@ -96,6 +103,135 @@ const ARTICLE_STUB = {
   },
   bodies: [], sectionImagePrompts: [], cover_alt: null, category: null,
 } as unknown as Parameters<typeof qualityGateAndPublishStep>[1];
+
+describe('resolveKeywordAndBriefStep', () => {
+  const firstReserve = 'como projetar a economia com energia solar por assinatura para consumo sazonal';
+  const makeReserve = (keyword: string) => ({
+    keyword, relatedKeywords: [], competitors: [], attentionPoints: '',
+  });
+  const reserves = [
+    firstReserve,
+    'como comparar planos de energia solar para pequenos bares',
+    'como pagar menos na conta de luz das lojas no verão',
+    'como avaliar os créditos de energia solar para o comércio local',
+    'como comparar diferentes ofertas de energia solar por assinatura para o seu comércio',
+  ].map(makeReserve);
+
+  it('pula a primeira reserva após esgotar pauta e GSC', async () => {
+    getNextPlannedEntry.mockResolvedValueOnce(null);
+    fetchTopKeyword.mockResolvedValueOnce(undefined);
+    getAvailableEditorialReserves.mockResolvedValueOnce(reserves);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(reserves.map(entry => entry.keyword.length)).toEqual([78, 57, 51, 63, 84]);
+      await expect(resolveKeywordAndBriefStep()).resolves.toEqual({
+        keyword: reserves[1]!.keyword,
+        brief: reserves[1],
+        usedEditorialReserve: true,
+      });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(firstReserve));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('pula uma reserva com promessa contratual e escolhe a próxima', async () => {
+    const forbidden = makeReserve('energia solar sem fidelidade');
+    const valid = reserves[1]!;
+    getNextPlannedEntry.mockResolvedValueOnce(null);
+    fetchTopKeyword.mockResolvedValueOnce(undefined);
+    getAvailableEditorialReserves.mockResolvedValueOnce([forbidden, valid]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(resolveKeywordAndBriefStep()).resolves.toEqual({
+        keyword: valid.keyword, brief: valid, usedEditorialReserve: true,
+      });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(forbidden.keyword));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it.each([
+    [reserves[0]!.keyword, reserves[3]!.keyword],
+    ['energia solar sem fidelidade', 'energia solar sem multa'],
+  ])('ignora pauta %s e consulta GSC %s e segue para a reserva', async (planned, gsc) => {
+    getNextPlannedEntry.mockResolvedValueOnce(makeReserve(planned));
+    fetchTopKeyword.mockResolvedValueOnce(gsc);
+    getAvailableEditorialReserves.mockResolvedValueOnce([reserves[2]]);
+    await expect(resolveKeywordAndBriefStep()).resolves.toMatchObject({
+      keyword: reserves[2]!.keyword, usedEditorialReserve: true,
+    });
+  });
+});
+
+describe('qualityGateAndPublishStep — promessas contratuais', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    runQualityGateLoop.mockImplementation(async (content: unknown) => ({ content, judged: { skipped: true } }));
+    insertArticle.mockResolvedValue('slug-ok');
+  });
+
+  it.each(['title', 'page_title', 'meta_desc', 'cover_alt'])('bloqueia promessa em %s', async field => {
+    const article = { ...ARTICLE_STUB, [field]: 'SEM FIDELIDADE' };
+    await expect(qualityGateAndPublishStep('kw', article, 'conteúdo', null, [], null, null))
+      .resolves.toEqual({ error: 'forbidden_contract_claim:sem fidelidade' });
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it('regenera só a seção afetada e bloqueia a publicação se a promessa persistir', async () => {
+    const body = 'Cancele quando quiser.';
+    const article = { ...ARTICLE_STUB, bodies: ['Seção válida', body] };
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(article.bodies);
+    assembleArticleMarkdown.mockReturnValueOnce(body);
+    await expect(qualityGateAndPublishStep('kw', article, body, null, [], null, null))
+      .resolves.toEqual({ error: 'forbidden_contract_claim:cancele quando quiser' });
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledTimes(1);
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledWith('kw', article.structure, article.bodies, [
+      expect.objectContaining({
+        severity: 'P0', section: 'Seção 2',
+        fix_instruction: expect.stringContaining('Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.'),
+      }),
+    ]);
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it('publica depois de corrigir a promessa no corpo sem alterar a estrutura', async () => {
+    const body = 'Nosso plano é sem multa.';
+    const repaired = 'Consulte as condições do contrato.';
+    const article = { ...ARTICLE_STUB, bodies: ['Seção válida', body] };
+    const bodies = ['Seção válida', repaired];
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
+    assembleArticleMarkdown.mockReturnValueOnce(repaired);
+
+    await expect(qualityGateAndPublishStep('kw', article, body, null, [], null, null))
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    expect(assembleArticleMarkdown).toHaveBeenCalledWith(article.structure, bodies);
+    expect(regenerateWithFeedback).not.toHaveBeenCalled();
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: repaired }));
+  });
+
+  const claim = 'sem multa';
+  it.each([
+    ['H2', { sections: [{ ...ARTICLE_STUB.structure.sections[0]!, h2: claim }] }],
+    ['bullet', { summary_bullets: [claim] }],
+    ['pergunta do FAQ', { faq: [{ question: claim, answer: 'Consulte o contrato.' }] }],
+    ['resposta do FAQ', { faq: [{ question: 'Quais são as condições?', answer: claim }] }],
+  ] satisfies Array<[string, Partial<typeof ARTICLE_STUB.structure>]>)('bloqueia promessa em %s sem reparar a estrutura', async (_field, fields) => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    const structure = { ...ARTICLE_STUB.structure, ...fields };
+    const bodies = ['Corpo válido da primeira seção.', 'Corpo válido da segunda seção.'];
+    const content = assemble(structure, bodies);
+    const article = { ...ARTICLE_STUB, structure, bodies, content };
+
+    await expect(qualityGateAndPublishStep('kw', article, content, null, [], null, null))
+      .resolves.toEqual({ error: 'forbidden_contract_claim:sem multa' });
+    expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
+    expect(regenerateWithFeedback).not.toHaveBeenCalled();
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+});
 
 describe('steps duráveis — estrutura e seções isoladas', () => {
   beforeEach(() => vi.clearAllMocks());
