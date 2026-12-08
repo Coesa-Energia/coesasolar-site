@@ -1,5 +1,3 @@
-import { PUBLIC_DISCOUNT_LABEL } from '@/lib/public-discount';
-
 /** Dados públicos da instalação. Nunca coloque chaves, tokens ou dados de clientes aqui. */
 export const AUTOBLOG_PROFILE = {
   brand: {
@@ -15,12 +13,12 @@ export const AUTOBLOG_PROFILE = {
   },
   editorial: {
     businessDescription:
-      `Coesa Solar — energia solar por assinatura em Minas Gerais. O cliente economiza ${PUBLIC_DISCOUNT_LABEL} na conta de luz sem investimento inicial, sem obras e sem instalação própria: a energia vem das fazendas solares da Coesa. Plano com ${PUBLIC_DISCOUNT_LABEL} de desconto, contratado 100% digital.`,
+      'Coesa Solar — energia solar por assinatura em Minas Gerais com desconto de até 20% sobre a energia compensada, conforme a proposta. A energia vem das fazendas solares da Coesa, sem investimento inicial, obras ou instalação própria. Contratação 100% digital.',
     audience:
-      'donos de casa e pequenos empresários de Minas Gerais com conta de luz de pelo menos R$ 300 por mês e querem reduzir o custo sem obra e sem investimento',
+      'donos de casa e pequenos empresários de Minas Gerais que querem reduzir o custo sem obra e sem investimento, com conta de luz relevante; atendimento sujeito à análise',
     // Persona: para QUEM se escreve (dores, contexto, decisões) — guia Neil/RD: persona antes da keyword.
     persona:
-      'morador de Minas Gerais com conta de luz de pelo menos R$ 300, que já ouviu falar de energia solar mas acha que exige obra, telhado próprio ou dinheiro guardado — procura no Google se dá para economizar sem instalar nada',
+      'morador de Minas Gerais que já ouviu falar de energia solar mas acha que exige obra, telhado próprio ou dinheiro guardado — procura no Google se dá para economizar sem instalar nada, com conta de luz relevante; atendimento sujeito à análise',
     tone: 'claro, direto e acessível; sem jargão elétrico pesado; fala com quem não é técnico',
     // URL da newsletter — aparece no CTA fallback quando cta.url estiver vazio
     newsletterUrl: '',

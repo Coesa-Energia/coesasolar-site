@@ -32,7 +32,8 @@ import { runQualityGateLoop, type QualityGateResult, type JudgeIssue } from '@/l
 import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
 import { scoreInternalLinks } from '@/lib/blog/internal-links';
 import { distributeArticle, buildDistributionArticle } from '@/lib/blog/distribution';
-import { CONTRACT_TERMS, findForbiddenClaims } from '@/lib/blog/forbidden-claims';
+import { CONTRACT_TERMS, findForbiddenArticleContent, findForbiddenClaims } from '@/lib/blog/forbidden-claims';
+import { normalizePublicDiscountClaim } from '@/lib/public-discount';
 import { isEligibleBlogKeyword } from '@/lib/blog/keyword-title';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 
@@ -162,9 +163,24 @@ export async function qualityGateAndPublishStep(
     return rebuildContent({ ...a, bodies });
   };
 
-  const [metadataClaim] = [article.title, article.page_title, article.meta_desc, article.cover_alt]
-    .flatMap(field => findForbiddenClaims(field ?? ''));
-  if (metadataClaim) return { error: `forbidden_contract_claim:${metadataClaim}` };
+  const metadataError = (a: ArticleWithSections): string | undefined => {
+    const coverAlt = normalizePublicDiscountClaim(a.cover_alt ?? '');
+    const fields = [
+      ...[a.slug.replace(/-/g, ' '), a.title, a.page_title, a.meta_desc]
+        .map(field => normalizePublicDiscountClaim(field ?? '')),
+      coverAlt,
+    ];
+    const [claim] = fields.flatMap(findForbiddenClaims);
+    if (claim) return `forbidden_contract_claim:${claim}`;
+
+    for (const field of fields) {
+      const error = findForbiddenArticleContent(field);
+      if (error) return error;
+    }
+    return findForbiddenArticleContent('', coverAlt);
+  };
+  const initialMetadataError = metadataError(article);
+  if (initialMetadataError) return { error: initialMetadataError };
 
   const gateResult = await runQualityGateLoop<GateContent>(
     { article, content: contentWithCtas },
@@ -224,6 +240,12 @@ export async function qualityGateAndPublishStep(
     console.warn(`[workflow/generate-article] Publicando mesmo assim com ${finalWordCount} palavras (piso ${MIN_ACCEPTABLE_ARTICLE_WORDS}) — piso de palavras não bloqueia mais publicação.`);
     warnings.push(warning);
   }
+
+  const finalMetadataError = metadataError(finalArticle);
+  if (finalMetadataError) return { error: finalMetadataError };
+
+  const contentError = findForbiddenArticleContent(normalizePublicDiscountClaim(finalContentWithCtas));
+  if (contentError) return { error: contentError };
 
   const finalSlug = await insertArticle({
     slug: finalArticle.slug,

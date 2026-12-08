@@ -31,6 +31,13 @@ describe("public 20% plan", () => {
     expect(calculator).not.toMatch(/15%|25%|30%/);
   });
 
+  it("preserves the qualified public description", () => {
+    const description = "Desconto de até 20% sobre a energia compensada, conforme a proposta";
+    expect(normalizePublicDiscountClaim(description)).toBe(description);
+    expect(read("src/app/layout.tsx")).toContain(description);
+    expect(read("src/lib/autoblog-profile.ts").toLowerCase()).toContain(description.toLowerCase());
+  });
+
   it("removes legacy discounts from public-owned content", () => {
     const sources = [
       "src/app/layout.tsx",

@@ -179,6 +179,76 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     expect(insertArticle).not.toHaveBeenCalled();
   });
 
+  it('bloqueia o slug com promessa antes do gate', async () => {
+    const article = { ...ARTICLE_STUB, slug: 'energia-solar-sem-multa' };
+    await expect(qualityGateAndPublishStep('kw', article, 'conteúdo', null, [], null, null))
+      .resolves.toEqual({ error: 'forbidden_contract_claim:sem multa' });
+    expect(runQualityGateLoop).not.toHaveBeenCalled();
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it.each(['slug', 'title', 'page_title', 'meta_desc'])('revalida %s após o gate', async field => {
+    runQualityGateLoop.mockResolvedValueOnce({
+      content: { article: { ...ARTICLE_STUB, [field]: 'cancele-a-qualquer-momento' }, content: 'conteúdo' },
+      judged: { skipped: true },
+    });
+    await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
+      .resolves.toEqual({ error: 'forbidden_contract_claim:cancele a qualquer momento' });
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  describe.each(['slug', 'title', 'page_title', 'meta_desc'])('travas editoriais em %s', field => {
+    it.each([
+      ['20% de desconto', 'fixed_discount_claim:20% de desconto'],
+      ['nota interna', 'internal_note:nota interna'],
+      ['Desconto de até 25% na energia', 'fixed_discount_claim:desconto de 20%'],
+    ])('bloqueia %s antes do gate e na publicação', async (value, error) => {
+      const article = { ...ARTICLE_STUB, [field]: field === 'slug' ? value.replaceAll(' ', '-') : value };
+      await expect(qualityGateAndPublishStep('kw', article, 'conteúdo', null, [], null, null))
+        .resolves.toEqual({ error });
+      expect(runQualityGateLoop).not.toHaveBeenCalled();
+      expect(insertArticle).not.toHaveBeenCalled();
+
+      runQualityGateLoop.mockResolvedValueOnce({ content: { article, content: 'conteúdo' }, judged: { skipped: true } });
+      await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
+        .resolves.toEqual({ error });
+      expect(runQualityGateLoop).toHaveBeenCalledOnce();
+      expect(insertArticle).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ['TODO: conferir fonte', 'internal_note:todo'],
+    ['Bifásica | 50 kWh', 'unqualified_biphasic_50_kwh'],
+    ['![Selo de qualidade](/foto.webp)', 'forbidden_image_claim:selo'],
+    ['20% de desconto', 'fixed_discount_claim:20% de desconto'],
+    ['Desconto de até 25% na energia', 'fixed_discount_claim:desconto de 20%'],
+    ['de 15% a 20% de desconto', 'fixed_discount_claim:20% de desconto'],
+  ])('bloqueia conteúdo final com %s', async (content, error) => {
+    runQualityGateLoop.mockResolvedValueOnce({
+      content: { article: ARTICLE_STUB, content },
+      judged: { skipped: true },
+    });
+    await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
+      .resolves.toEqual({ error });
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it('bloqueia certificação no alt da capa', async () => {
+    const article = { ...ARTICLE_STUB, cover_alt: 'Certificação oficial' };
+    await expect(qualityGateAndPublishStep('kw', article, 'conteúdo', null, [], null, null))
+      .resolves.toEqual({ error: 'forbidden_image_claim:certificacao' });
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it('publica o conteúdo com ressalvas', async () => {
+    const content = 'Bifásica a 3 fios | 50 kWh\n\nDesconto de até 20% sobre a energia compensada.';
+    const article = { ...ARTICLE_STUB, meta_desc: 'Desconto de até 20% sobre a energia compensada.' };
+    await expect(qualityGateAndPublishStep('kw', article, content, null, [], null, null))
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content, meta_desc: article.meta_desc }));
+  });
+
   it('regenera só a seção afetada e bloqueia a publicação se a promessa persistir', async () => {
     const body = 'Cancele quando quiser.';
     const article = { ...ARTICLE_STUB, bodies: ['Seção válida', body] };

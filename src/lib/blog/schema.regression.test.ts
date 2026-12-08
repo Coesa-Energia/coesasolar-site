@@ -130,6 +130,19 @@ describe('REGRESSÃO: schema JSON-LD', () => {
     expect(faq[1].question).toBe('Vale a pena financiar o sistema?');
   });
 
+  it('extrai só as sete perguntas da seção FAQ quando o corpo tem quatro H2 interrogativos', () => {
+    const bodyQuestions = ['Qual é o custo?', 'Quem paga?', 'Como calcular?', 'Quando é cobrado?'];
+    const faqQuestions = Array.from({ length: 7 }, (_, i) => `Pergunta do FAQ ${i + 1}?`);
+    const content = [
+      ...bodyQuestions.slice(0, 3).map(question => `## ${question}\nResposta do corpo.`),
+      '## Perguntas Frequentes',
+      ...faqQuestions.map(question => `### ${question}\nResposta do FAQ.`),
+      `## ${bodyQuestions[3]}\nResposta do corpo.`,
+    ].join('\n\n');
+
+    expect(extractFaq(content).map(entry => entry.question)).toEqual(faqQuestions);
+  });
+
   it('REGRESSÃO 25/08/2026: H3 fora do bloco "Perguntas Frequentes" nunca vira entrada de FAQ (mesmo terminando em "?")', () => {
     const content = [
       '## Como negociar o contrato',
