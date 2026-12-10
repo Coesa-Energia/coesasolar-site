@@ -13,8 +13,15 @@ type EventParams = {
   simulation_start: { source?: string };
 };
 
+const MIN_SIMULATION_BILL = 300;
+
 const startedSources = new Set<string | undefined>();
 const completedRanges = new Set<BillRange>();
+
+export function resetAnalyticsEventStateForTests() {
+  startedSources.clear();
+  completedRanges.clear();
+}
 
 export function getPageLocation({ origin, pathname } = window.location) {
   return origin + pathname;
@@ -60,6 +67,8 @@ export function trackSimulationStart(source?: string) {
 }
 
 export function scheduleSimulationComplete(value: number, distributor?: string) {
+  if (value < MIN_SIMULATION_BILL) return;
+
   const range = getBillRange(value);
   if (!range || completedRanges.has(range)) return;
 

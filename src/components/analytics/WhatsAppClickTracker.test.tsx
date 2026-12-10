@@ -3,13 +3,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { WhatsAppClickTracker } from "./WhatsAppClickTracker";
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  Reflect.deleteProperty(window, "gtag");
   history.replaceState(null, "", "/");
 });
 
 it("registra links de WhatsApp em captura com a posição e a URL da página", () => {
   const gtag = vi.fn();
-  vi.stubGlobal("gtag", gtag);
+  Object.defineProperty(window, "gtag", { configurable: true, value: gtag });
   history.replaceState(null, "", "/contato?origem=teste#footer");
 
   const { unmount } = render(

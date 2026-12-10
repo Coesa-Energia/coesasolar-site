@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EconomyCalculator } from './EconomyCalculator';
+import { resetAnalyticsEventStateForTests } from "@/lib/analytics-events";
 import type { CalculoResult } from "@/hooks/useEconomyCalculator";
 
 const calcular = vi.hoisted(() => vi.fn<() => CalculoResult | null>(() => null));
@@ -18,8 +19,12 @@ vi.mock('@/hooks/useEconomyCalculator', () => ({
   }),
 }));
 
+beforeEach(() => {
+  resetAnalyticsEventStateForTests();
+  vi.clearAllMocks();
+});
+
 it('usa CIP, instalação e distribuidora selecionadas no cálculo', () => {
-  calcular.mockClear();
   render(<EconomyCalculator />);
   fireEvent.change(screen.getByLabelText('Quanto você paga de luz por mês?'), { target: { value: '50000' } });
   expect(calcular).toHaveBeenLastCalledWith(500, 20, undefined, 'Bifásico', 0.86);
@@ -31,7 +36,6 @@ it('usa CIP, instalação e distribuidora selecionadas no cálculo', () => {
 });
 
 it('aceita CIP brasileira e impede simulação com valor inválido', () => {
-  calcular.mockClear();
   render(<EconomyCalculator />);
   fireEvent.change(screen.getByLabelText('Quanto você paga de luz por mês?'), { target: { value: '200000' } });
   fireEvent.change(screen.getByLabelText('Iluminação pública (R$)'), { target: { value: '1.234,50' } });
@@ -45,14 +49,14 @@ it('aceita CIP brasileira e impede simulação com valor inválido', () => {
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
+  Reflect.deleteProperty(window, "gtag");
   calcular.mockReturnValue(null);
 });
 
 it("registra apenas resultados estáveis e uma vez por faixa", () => {
   vi.useFakeTimers();
   const gtag = vi.fn();
-  vi.stubGlobal("gtag", gtag);
+  Object.defineProperty(window, "gtag", { configurable: true, value: gtag });
   calcular.mockReturnValue({
     disponibilidadeKwh: 50,
     disponibilidadeValor: 43,
@@ -75,6 +79,10 @@ it("registra apenas resultados estáveis e uma vez por faixa", () => {
   const typeValue = (input: string) => fireEvent.change(value, { target: { value: input } });
   const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
   const completeCalls = () => gtag.mock.calls.filter(([, name]) => name === "simulation_complete");
+
+  typeValue("450");
+  advance(1500);
+  expect(completeCalls()).toEqual([]);
 
   typeValue("45000");
   advance(1000);

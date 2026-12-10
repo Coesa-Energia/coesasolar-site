@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SimulationForm, simulationFormSchema } from "./SimulationForm";
+import { resetAnalyticsEventStateForTests } from "@/lib/analytics-events";
+
+const intersectionObserver = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
+
+beforeEach(resetAnalyticsEventStateForTests);
 
 const validSubmission = {
   nome: "Maria Silva",
@@ -36,7 +41,10 @@ describe("SimulationForm", () => {
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  Reflect.deleteProperty(window, "gtag");
+  vi.restoreAllMocks();
+  if (intersectionObserver) Object.defineProperty(globalThis, "IntersectionObserver", intersectionObserver);
+  else Reflect.deleteProperty(globalThis, "IntersectionObserver");
   Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   history.replaceState(null, "", "/");
 });
@@ -50,13 +58,16 @@ it.each([
   const gtag = vi.fn();
   const response = Promise.withResolvers<Response>();
   const fetchMock = vi.fn(() => response.promise);
-  vi.stubGlobal("gtag", gtag);
-  vi.stubGlobal("fetch", fetchMock);
+  Object.defineProperty(window, "gtag", { configurable: true, value: gtag });
+  vi.spyOn(globalThis, "fetch").mockImplementation(fetchMock);
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
-  vi.stubGlobal("IntersectionObserver", class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+  Object.defineProperty(globalThis, "IntersectionObserver", {
+    configurable: true,
+    value: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
   });
   history.replaceState(null, "", "/?origem=teste#simulacao");
 

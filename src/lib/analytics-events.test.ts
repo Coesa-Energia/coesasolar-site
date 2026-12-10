@@ -1,8 +1,11 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { getBillRange, getPageLocation, trackSimulationStart } from "./analytics-events";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getBillRange, getPageLocation, resetAnalyticsEventStateForTests, scheduleSimulationComplete, trackSimulationStart } from "./analytics-events";
+
+beforeEach(resetAnalyticsEventStateForTests);
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  Reflect.deleteProperty(window, "gtag");
   history.replaceState(null, "", "/");
 });
 
@@ -32,7 +35,7 @@ it("remove query e hash da URL da página", () => {
 it("registra o início uma vez por origem, inclusive sem origem", () => {
   expect(() => trackSimulationStart("navbar")).not.toThrow();
   const gtag = vi.fn();
-  vi.stubGlobal("gtag", gtag);
+  Object.defineProperty(window, "gtag", { configurable: true, value: gtag });
 
   for (const source of ["navbar", "final_cta", "navbar", undefined, "final_cta", undefined]) {
     trackSimulationStart(source);
@@ -43,5 +46,24 @@ it("registra o início uma vez por origem, inclusive sem origem", () => {
     ["event", "simulation_start", { source: "navbar", page_location }],
     ["event", "simulation_start", { source: "final_cta", page_location }],
     ["event", "simulation_start", { page_location }],
+  ]);
+});
+
+it("só registra a conclusão a partir de R$ 300", () => {
+  vi.useFakeTimers();
+  const gtag = vi.fn();
+  Object.defineProperty(window, "gtag", { configurable: true, value: gtag });
+
+  expect(scheduleSimulationComplete(299.99)).toBeUndefined();
+  vi.advanceTimersByTime(1500);
+  expect(gtag).not.toHaveBeenCalled();
+
+  scheduleSimulationComplete(300);
+  vi.advanceTimersByTime(1500);
+  expect(gtag.mock.calls).toEqual([
+    ["event", "simulation_complete", {
+      valor_conta_faixa: "ate_300",
+      page_location: location.origin + "/",
+    }],
   ]);
 });
