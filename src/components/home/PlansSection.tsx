@@ -65,7 +65,7 @@ export function PlansSection() {
               ))}
             </ul>
 
-            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="group mt-3 flex min-h-12 items-center justify-between gap-4 rounded-full bg-[#203b2b] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#315e3d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315e3d] focus-visible:ring-offset-2 focus-visible:ring-offset-[#e9ece3] sm:mt-6 sm:min-h-14 sm:px-6 sm:py-4 sm:text-base">
+            <a data-wa-position="planos" href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="group mt-3 flex min-h-12 items-center justify-between gap-4 rounded-full bg-[#203b2b] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#315e3d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315e3d] focus-visible:ring-offset-2 focus-visible:ring-offset-[#e9ece3] sm:mt-6 sm:min-h-14 sm:px-6 sm:py-4 sm:text-base">
               Contratar com {PUBLIC_DISCOUNT_LABEL} de desconto
               <ArrowUpRight aria-hidden="true" className="h-5 w-5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </a>

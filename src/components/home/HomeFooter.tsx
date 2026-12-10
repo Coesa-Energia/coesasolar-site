@@ -5,6 +5,7 @@ import { Facebook, Instagram, Linkedin, Mail, MapPin, MessageCircle } from "luci
 import { COESA_ADDRESS_LINE, COESA_COMPANY } from "@/lib/coesa-company";
 import { useConfiguracoes } from "@/hooks/useConfiguracoes";
 import coesaLogoWhite from "@/assets/logos/coesa-white-new.png";
+import { trackSimulationStart } from "@/lib/analytics-events";
 import Image from "next/image";
 import Script from "next/script";
 
@@ -40,7 +41,7 @@ export function HomeFooter({ compact = false }: { compact?: boolean }) {
             <p className="max-w-sm text-base leading-relaxed text-[#a5b4a7]">
               Energia solar por assinatura para economizar sem placas, obras ou investimento.
             </p>
-            <a href="/#calculadora" className="mt-8 inline-flex min-h-12 items-center gap-4 rounded-full border border-white/15 bg-white/10 px-6 text-sm font-medium transition-colors hover:bg-white/20">
+            <a href="/#calculadora" onClick={() => trackSimulationStart("footer")} className="mt-8 inline-flex min-h-12 items-center gap-4 rounded-full border border-white/15 bg-white/10 px-6 text-sm font-medium transition-colors hover:bg-white/20">
               Simular economia <span aria-hidden="true">↗</span>
             </a>
           </div>
@@ -73,7 +74,7 @@ export function HomeFooter({ compact = false }: { compact?: boolean }) {
             <h3 className="mb-7 text-sm font-semibold">Contato</h3>
             <ul className="space-y-4 text-sm text-[#a5b4a7]">
               <li className="flex items-start gap-3"><Mail className="mt-0.5 h-4 w-4 shrink-0" /><a href="mailto:contato@coesaenergia.com.br" className="transition-colors hover:text-white">contato@coesaenergia.com.br</a></li>
-              <li className="flex items-start gap-3"><MessageCircle className="mt-0.5 h-4 w-4 shrink-0" /><a href={`https://wa.me/${COESA_COMPANY.whatsapp}`} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">WhatsApp {COESA_COMPANY.phoneDisplay}</a></li>
+              <li className="flex items-start gap-3"><MessageCircle className="mt-0.5 h-4 w-4 shrink-0" /><a data-wa-position="rodape" href={`https://wa.me/${COESA_COMPANY.whatsapp}`} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">WhatsApp {COESA_COMPANY.phoneDisplay}</a></li>
               <li className="flex items-start gap-3"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /><address className="not-italic">{COESA_ADDRESS_LINE}</address></li>
             </ul>
             <div className="mt-6 flex gap-2">

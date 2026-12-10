@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { ArrowDownRight, FileCheck2, HeartHandshake, ReceiptText } from "lucide-react";
+import { trackSimulationStart } from "@/lib/analytics-events";
 import { responsiveImageProps } from "@/lib/responsive-image";
 import { useConfiguracoes } from "@/hooks/useConfiguracoes";
 
@@ -55,7 +56,7 @@ export function WhyChooseSection() {
           <p className="mt-5 max-w-xl text-sm leading-relaxed text-white/75 sm:text-base">
             A tarifa de energia pode mudar. Na COESA, você acompanha o desconto contratado na sua conta e tem uma equipe para entender cada etapa.
           </p>
-          <a href="#calculadora" className="group mt-5 inline-flex items-center gap-3 rounded-full border border-white/50 px-5 py-3 text-sm font-medium transition hover:border-white hover:bg-white hover:text-[#172019] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a9cfb0]">
+          <a href="#calculadora" onClick={() => trackSimulationStart("why_choose")} className="group mt-5 inline-flex items-center gap-3 rounded-full border border-white/50 px-5 py-3 text-sm font-medium transition hover:border-white hover:bg-white hover:text-[#172019] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a9cfb0]">
             Ver minha economia
             <ArrowDownRight aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
           </a>
