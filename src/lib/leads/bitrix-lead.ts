@@ -13,13 +13,79 @@ type Lead = z.infer<typeof leadSchema>;
 
 const RATE_LIMIT_MAX = 5;
 const RATE_LIMIT_WINDOW_SECONDS = 600;
-const RATE_LIMIT_TIMEOUT_MS = 2_000;
+const REDIS_WRITE_TIMEOUT_MS = 2_000;
+const LEAD_PENDING_TTL_SECONDS = 2_592_000;
+const LEAD_PENDING_INDEX = "leads-pendentes";
+const LEAD_PENDING_LIMIT = 200;
+
+type MotivoLeadPendente = "crm_falhou" | "crm_nao_configurado";
+type LeadPendente = Lead & { criadoEm: string; motivo: MotivoLeadPendente; origem: "site" };
 
 let redisClient: Redis | null = null;
 function getRedis(): Redis | null {
   if (!(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL) || !(process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN)) return null;
   if (!redisClient) redisClient = Redis.fromEnv();
   return redisClient;
+}
+
+export async function guardarLeadPendente(lead: Lead, motivo: MotivoLeadPendente): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const redis = getRedis();
+    if (!redis) throw new Error("Redis não configurado");
+
+    const score = Date.now();
+    const criadoEm = new Date(score).toISOString();
+    const chave = `lead-pendente:${criadoEm}:${crypto.randomUUID()}`;
+    const { nome, telefone, email, valorConta, concessionaria } = lead;
+    const valor: LeadPendente = { nome, telefone, email, valorConta, concessionaria, criadoEm, motivo, origem: "site" };
+    const [gravado, indexados] = await Promise.race([
+      redis.multi()
+        .set(chave, JSON.stringify(valor), { ex: LEAD_PENDING_TTL_SECONDS })
+        .zadd(LEAD_PENDING_INDEX, { score, member: chave })
+        .exec(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Tempo limite de gravação")), REDIS_WRITE_TIMEOUT_MS);
+      }),
+    ]);
+    if (gravado !== "OK" || (indexados !== 1 && indexados !== 0)) throw new Error("Falha ao indexar lead pendente");
+    return true;
+  } catch {
+    console.error("Falha ao guardar lead pendente");
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function listarLeadsPendentes() {
+  const redis = getRedis();
+  if (!redis) return null;
+
+  const corte = Date.now() - LEAD_PENDING_TTL_SECONDS * 1_000;
+  await redis.zremrangebyscore(LEAD_PENDING_INDEX, "-inf", corte - 1);
+
+  const leads: (LeadPendente & { chave: string })[] = [];
+  const chavesVistas = new Set<string>();
+  for (let inicio = 0; leads.length < LEAD_PENDING_LIMIT;) {
+    const chaves = await redis.zrange<string[]>(LEAD_PENDING_INDEX, inicio, inicio + LEAD_PENDING_LIMIT - 1, { rev: true });
+    if (!chaves.length) break;
+
+    const valores = await redis.mget<(LeadPendente | null)[]>(...chaves);
+    const expiradas: string[] = [];
+    for (const [indice, chave] of chaves.entries()) {
+      const valor = valores[indice];
+      if (!valor) expiradas.push(chave);
+      else if (leads.length < LEAD_PENDING_LIMIT && !chavesVistas.has(chave)) {
+        leads.push({ ...valor, chave });
+        chavesVistas.add(chave);
+      }
+    }
+    if (expiradas.length) await redis.zrem(LEAD_PENDING_INDEX, ...expiradas);
+    if (chaves.length < LEAD_PENDING_LIMIT) break;
+    inicio += chaves.length - expiradas.length;
+  }
+  return leads;
 }
 
 function clientIp(request: Request) {
@@ -41,7 +107,7 @@ async function isRateLimited(request: Request): Promise<boolean> {
         await redis.expire(key, RATE_LIMIT_WINDOW_SECONDS, "NX");
         return value;
       }),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), RATE_LIMIT_TIMEOUT_MS); }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), REDIS_WRITE_TIMEOUT_MS); }),
     ]);
     return count > RATE_LIMIT_MAX;
   } catch {
@@ -136,13 +202,15 @@ export async function handleLeadRequest(request: Request): Promise<Response> {
   const webhook = process.env.BITRIX24_WEBHOOK_URL;
   if (!webhook) {
     console.error("Webhook do CRM não configurado");
-    return Response.json({ success: false, error: "Serviço de envio indisponível" }, { status: 500 });
+    const guardado = await guardarLeadPendente(parsed.data, "crm_nao_configurado");
+    return Response.json({ success: false, error: "Serviço de envio indisponível", whatsapp: true, guardado }, { status: 500 });
   }
   try {
     const leadId = await createLead(parsed.data, webhook);
     return Response.json({ success: true, leadId });
   } catch {
     console.error("Falha ao criar lead no CRM");
-    return Response.json({ success: false, error: "Não foi possível enviar a simulação" }, { status: 502 });
+    const guardado = await guardarLeadPendente(parsed.data, "crm_falhou");
+    return Response.json({ success: false, error: "Não foi possível enviar a simulação", whatsapp: true, guardado }, { status: 502 });
   }
 }

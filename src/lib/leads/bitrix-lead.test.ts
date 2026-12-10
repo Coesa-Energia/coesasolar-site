@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/lead/route";
 
-const redis = vi.hoisted(() => ({ incr: vi.fn(), expire: vi.fn() }));
+const redis = vi.hoisted(() => ({ incr: vi.fn(), expire: vi.fn(), multi: vi.fn(), set: vi.fn(), zadd: vi.fn(), exec: vi.fn() }));
 vi.mock("@upstash/redis", () => ({ Redis: { fromEnv: () => redis } }));
 
 const lead = { nome: "Maria Silva", telefone: "(31) 99999-8888", email: "maria@example.com", valorConta: "R$ 1.234,56", concessionaria: "CEMIG" };
@@ -10,13 +10,19 @@ const request = (body: unknown = lead) => new Request("http://localhost/api/lead
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
 
 beforeEach(() => {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
+  redis.multi.mockReset().mockReturnValue(redis);
+  redis.set.mockReset().mockReturnValue(redis);
+  redis.zadd.mockReset().mockReturnValue(redis);
+  redis.exec.mockReset().mockResolvedValue(["OK", 1]);
   vi.stubEnv("BITRIX24_WEBHOOK_URL", "https://example.com/rest/1/token/");
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   redis.incr.mockReset().mockResolvedValue(1);
   redis.expire.mockReset().mockResolvedValue(1);
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("POST /api/lead", () => {
   it("envia o mapeamento ao Bitrix e resolve a concessionária", async () => {
@@ -25,6 +31,7 @@ describe("POST /api/lead", () => {
     const response = await POST(request());
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true, leadId: 123 });
+    expect(redis.multi).not.toHaveBeenCalled();
     expect(fetchMock.mock.calls[1][0]).toBe("https://example.com/rest/1/token/crm.lead.add");
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ fields: {
       TITLE: "[Site] Maria Silva", NAME: "Maria", LAST_NAME: "Silva",
@@ -66,9 +73,22 @@ describe("POST /api/lead", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json({ result: {} }));
     if (failure instanceof Error) fetchMock.mockRejectedValueOnce(failure); else fetchMock.mockResolvedValueOnce(failure);
     vi.stubGlobal("fetch", fetchMock);
-    const response = await POST(request());
+    const response = await POST(new Request("http://localhost/api/lead", {
+      method: "POST",
+      headers: { "x-forwarded-for": "203.0.113.7", "user-agent": "Navegador de teste" },
+      body: JSON.stringify({ ...lead, website: "" }),
+    }));
     expect(response.status).toBe(502);
-    expect(await response.json()).toEqual({ success: false, error: "Não foi possível enviar a simulação" });
+    expect(await response.json()).toEqual({
+      success: false, error: "Não foi possível enviar a simulação", whatsapp: true, guardado: true,
+    });
+    const [chave, valor, opcoes] = redis.set.mock.calls[0];
+    const { criadoEm } = JSON.parse(valor);
+    expect(chave).toMatch(/^lead-pendente:.+:[0-9a-f-]{36}$/);
+    expect(chave).toContain(criadoEm);
+    expect(opcoes).toEqual({ ex: 2592000 });
+    expect(JSON.parse(valor)).toEqual({ ...lead, criadoEm, motivo: "crm_falhou", origem: "site" });
+    expect(redis.zadd).toHaveBeenCalledWith("leads-pendentes", { score: Date.parse(criadoEm), member: chave });
   });
   it("rejeita dados inválidos antes de chamar o CRM", async () => {
     const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
@@ -76,18 +96,45 @@ describe("POST /api/lead", () => {
       expect((await POST(request(body))).status).toBe(400);
     }
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(redis.multi).not.toHaveBeenCalled();
   });
   it("retorna erro quando o webhook não está configurado", async () => {
     vi.stubEnv("BITRIX24_WEBHOOK_URL", "");
-    expect((await POST(request())).status).toBe(500);
+    const response = await POST(request());
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      success: false, error: "Serviço de envio indisponível", whatsapp: true, guardado: true,
+    });
+    expect(JSON.parse(redis.set.mock.calls[0][1]).motivo).toBe("crm_nao_configurado");
   });
+  it.each(["falha de gravação", "sem configuração", "tempo limite"])("retorna erro genérico do CRM com Redis em %s", async (cenario) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json({ result: {} })).mockRejectedValueOnce(new Error("timeout")));
+    if (cenario === "falha de gravação") {
+      redis.exec.mockRejectedValue(new Error(JSON.stringify(lead)));
+    } else if (cenario === "sem configuração") {
+      vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+      vi.stubEnv("KV_REST_API_URL", "");
+    } else {
+      vi.useFakeTimers();
+      redis.exec.mockReturnValue(new Promise(() => {}));
+    }
+
+    const resposta = POST(request());
+    if (cenario === "tempo limite") await vi.advanceTimersByTimeAsync(2_000);
+    const response = await resposta;
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      success: false, error: "Não foi possível enviar a simulação", whatsapp: true, guardado: false,
+    });
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      ["Falha ao criar lead no CRM"],
+      ["Falha ao guardar lead pendente"],
+    ]);
+  });
+
   describe("proteção contra abuso", () => {
     const success = () => vi.fn().mockResolvedValueOnce(json({ result: {} })).mockResolvedValueOnce(json({ result: 1 }));
     const fromIp = (ip: string) => new Request("http://localhost/api/lead", { method: "POST", body: JSON.stringify(lead), headers: { "x-forwarded-for": `${ip}, 10.0.0.1` } });
-    beforeEach(() => {
-      vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.com");
-      vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
-    });
 
     it("conta envios por IP com janela fixa de 10 minutos", async () => {
       vi.stubGlobal("fetch", success());
@@ -102,6 +149,7 @@ describe("POST /api/lead", () => {
       expect(response.status).toBe(429);
       expect(await response.json()).toEqual({ success: false, error: "Muitas tentativas. Tente novamente em alguns minutos." });
       expect(fetchMock).not.toHaveBeenCalled();
+      expect(redis.multi).not.toHaveBeenCalled();
     });
     it("permite o envio quando o Redis falha", async () => {
       redis.incr.mockRejectedValue(new Error("redis fora do ar"));
@@ -124,6 +172,7 @@ describe("POST /api/lead", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ success: true });
       expect(fetchMock).not.toHaveBeenCalled();
+      expect(redis.multi).not.toHaveBeenCalled();
       expect(redis.incr).not.toHaveBeenCalled();
     });
     it("aceita o honeypot vazio enviado pelo formulário", async () => {
