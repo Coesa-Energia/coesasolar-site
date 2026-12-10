@@ -1,6 +1,6 @@
 import { trackSimulationStart } from "./analytics-events";
 
-type LeadEvent = "lead_submit_error" | "lead_validation_error" | "lead_cta_click" | "lead_form_open" | "lead_form_start";
+type LeadEvent = "lead_submit_error" | "lead_validation_error" | "lead_cta_click" | "lead_form_open" | "lead_form_start" | "lead_error_whatsapp_click";
 
 export type LeadPrefill = { telefone?: string; valorConta?: string };
 

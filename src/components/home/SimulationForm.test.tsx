@@ -1,11 +1,36 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SimulationForm, simulationFormSchema } from "./SimulationForm";
+import { toast } from "sonner";
 import { resetAnalyticsEventStateForTests } from "@/lib/analytics-events";
+import { SimulationForm, simulationFormSchema } from "./SimulationForm";
 
-const intersectionObserver = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
-beforeEach(resetAnalyticsEventStateForTests);
+const fetchMock = vi.fn();
+const gtag = vi.fn();
+const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+
+beforeEach(() => {
+  resetAnalyticsEventStateForTests();
+  fetchMock.mockReset();
+  gtag.mockClear();
+  vi.mocked(toast.error).mockClear();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("gtag", gtag);
+  vi.stubGlobal("IntersectionObserver", class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  if (scrollIntoView) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", scrollIntoView);
+  else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  history.replaceState(null, "", "/");
+});
 
 const validSubmission = {
   nome: "Maria Silva",
@@ -40,35 +65,14 @@ describe("SimulationForm", () => {
   });
 });
 
-afterEach(() => {
-  Reflect.deleteProperty(window, "gtag");
-  vi.restoreAllMocks();
-  if (intersectionObserver) Object.defineProperty(globalThis, "IntersectionObserver", intersectionObserver);
-  else Reflect.deleteProperty(globalThis, "IntersectionObserver");
-  Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
-  history.replaceState(null, "", "/");
-});
-
 it.each([
   [200, true, ""],
   [200, false, ""],
   [502, true, ""],
   [200, true, "preenchido"],
 ])("valida o evento de lead com HTTP %s, sucesso %s e campo de proteção %j", async (status, success, website) => {
-  const gtag = vi.fn();
   const response = Promise.withResolvers<Response>();
-  const fetchMock = vi.fn(() => response.promise);
-  Object.defineProperty(window, "gtag", { configurable: true, value: gtag });
-  vi.spyOn(globalThis, "fetch").mockImplementation(fetchMock);
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
-  Object.defineProperty(globalThis, "IntersectionObserver", {
-    configurable: true,
-    value: class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  });
+  fetchMock.mockReturnValue(response.promise);
   history.replaceState(null, "", "/?origem=teste#simulacao");
 
   render(<SimulationForm source="hero_form" />);
@@ -102,4 +106,69 @@ it.each([
     await waitFor(() => expect(gtag).toHaveBeenCalledWith("event", "lead_submit_error", { source: "hero_form" }));
     expect(leadCalls()).toEqual([]);
   }
+});
+
+describe("envio da simulação", () => {
+  const mensagemToast = "Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp.";
+  const mensagem = "Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp que a equipe continua o atendimento.";
+
+  function preencher(compact = false) {
+    render(<SimulationForm compact={compact} source="teste" />);
+    fireEvent.change(screen.getByLabelText("Nome completo"), { target: { value: validSubmission.nome } });
+    fireEvent.change(screen.getByLabelText("Telefone (WhatsApp)"), { target: { value: validSubmission.telefone } });
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: validSubmission.email } });
+    fireEvent.change(screen.getByLabelText("Valor médio da conta"), { target: { value: "350" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    fireEvent.click(screen.getByRole("option", { name: validSubmission.concessionaria }));
+    return screen.getByRole("button", { name: "Simular Economia" });
+  }
+
+  it.each([false, true])("mostra o WhatsApp dentro do formulário após 502 (compacto: %s)", async (compact) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ success: false, whatsapp: true }, { status: 502 }));
+    const enviar = preencher(compact);
+    fireEvent.click(enviar);
+
+    const alerta = await screen.findByRole("alert");
+    const link = screen.getByRole("link", { name: "Falar no WhatsApp (abre em nova aba)" });
+    expect(alerta).toHaveTextContent(mensagem);
+    expect(toast.error).toHaveBeenCalledWith(mensagemToast);
+    expect(screen.getByText("(abre em nova aba)")).toHaveClass("sr-only");
+    expect(enviar.closest("form")).toContainElement(alerta);
+    expect(enviar.closest("form")).toContainElement(link);
+    const url = new URL((link as HTMLAnchorElement).href);
+    expect(url.origin + url.pathname).toBe("https://wa.me/5531936185192");
+    expect(url.searchParams.get("text")).toBe("Olá! Tentei fazer a simulação no site da COESA e deu erro. Pode me ajudar?");
+    for (const valor of [validSubmission.nome, validSubmission.telefone, validSubmission.email]) {
+      expect(decodeURIComponent(url.href)).not.toContain(valor);
+    }
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    fireEvent.click(link);
+    expect(gtag).toHaveBeenCalledWith("event", "lead_error_whatsapp_click", { source: "teste" });
+    expect(gtag).toHaveBeenCalledWith("event", "lead_submit_error", { source: "teste" });
+
+    fetchMock.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(enviar);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("mostra o alerta após falha de rede", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("Rede indisponível"));
+    fireEvent.click(preencher());
+    expect(await screen.findByRole("alert")).toHaveTextContent(mensagem);
+    expect(toast.error).toHaveBeenCalledWith(mensagemToast);
+  });
+
+  it("mostra a confirmação de sucesso sem alerta de erro", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true, leadId: 1 }));
+    fireEvent.click(preencher());
+    await waitFor(() => expect(gtag).toHaveBeenCalledWith("event", "generate_lead", {
+      form_id: "simulation_form",
+      source: "teste",
+      uf: "MG",
+      page_location: location.origin + "/",
+    }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
