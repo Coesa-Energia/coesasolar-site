@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { SimulationForm, simulationFormSchema } from "./SimulationForm";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 const validSubmission = {
   nome: "Maria Silva",
@@ -38,11 +41,13 @@ describe("SimulationForm", () => {
 describe("envio da simulação", () => {
   const fetchMock = vi.fn();
   const gtag = vi.fn();
+  const mensagemToast = "Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp.";
   const mensagem = "Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp que a equipe continua o atendimento.";
 
   beforeEach(() => {
     fetchMock.mockReset();
     gtag.mockClear();
+    vi.mocked(toast.error).mockClear();
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("gtag", gtag);
     vi.stubGlobal("IntersectionObserver", class {
@@ -65,13 +70,15 @@ describe("envio da simulação", () => {
   }
 
   it.each([false, true])("mostra o WhatsApp dentro do formulário após 502 (compacto: %s)", async (compact) => {
-    fetchMock.mockResolvedValueOnce(Response.json({ success: false, whatsapp: true, guardado: true }, { status: 502 }));
+    fetchMock.mockResolvedValueOnce(Response.json({ success: false, whatsapp: true }, { status: 502 }));
     const enviar = preencher(compact);
     fireEvent.click(enviar);
 
     const alerta = await screen.findByRole("alert");
-    const link = screen.getByRole("link", { name: "Falar no WhatsApp" });
+    const link = screen.getByRole("link", { name: "Falar no WhatsApp (abre em nova aba)" });
     expect(alerta).toHaveTextContent(mensagem);
+    expect(toast.error).toHaveBeenCalledWith(mensagemToast);
+    expect(screen.getByText("(abre em nova aba)")).toHaveClass("sr-only");
     expect(enviar.closest("form")).toContainElement(alerta);
     expect(enviar.closest("form")).toContainElement(link);
     const url = new URL((link as HTMLAnchorElement).href);
@@ -96,6 +103,7 @@ describe("envio da simulação", () => {
     fetchMock.mockRejectedValueOnce(new Error("Rede indisponível"));
     fireEvent.click(preencher());
     expect(await screen.findByRole("alert")).toHaveTextContent(mensagem);
+    expect(toast.error).toHaveBeenCalledWith(mensagemToast);
   });
 
   it("mostra a confirmação de sucesso sem alerta de erro", async () => {

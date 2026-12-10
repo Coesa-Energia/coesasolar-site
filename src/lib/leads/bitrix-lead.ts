@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Redis } from "@upstash/redis";
 import { z } from "zod";
 
@@ -14,6 +15,8 @@ type Lead = z.infer<typeof leadSchema>;
 const RATE_LIMIT_MAX = 5;
 const RATE_LIMIT_WINDOW_SECONDS = 600;
 const REDIS_WRITE_TIMEOUT_MS = 2_000;
+const REDIS_LIST_TIMEOUT_MS = 5_000;
+const LEAD_PENDING_DEDUPE_SECONDS = 600;
 const LEAD_PENDING_TTL_SECONDS = 2_592_000;
 const LEAD_PENDING_INDEX = "leads-pendentes";
 const LEAD_PENDING_LIMIT = 200;
@@ -39,17 +42,22 @@ export async function guardarLeadPendente(lead: Lead, motivo: MotivoLeadPendente
     const chave = `lead-pendente:${criadoEm}:${crypto.randomUUID()}`;
     const { nome, telefone, email, valorConta, concessionaria } = lead;
     const valor: LeadPendente = { nome, telefone, email, valorConta, concessionaria, criadoEm, motivo, origem: "site" };
-    const [gravado, indexados] = await Promise.race([
-      redis.multi()
-        .set(chave, JSON.stringify(valor), { ex: LEAD_PENDING_TTL_SECONDS })
-        .zadd(LEAD_PENDING_INDEX, { score, member: chave })
-        .exec(),
+    const hash = createHash("sha256").update(`${telefone.replace(/\D/g, "")}|${email.toLowerCase()}`).digest("hex");
+    return await Promise.race([
+      redis.set(`lead-pendente-dedupe:${hash}`, "1", { nx: true, ex: LEAD_PENDING_DEDUPE_SECONDS }).then(async (reservado) => {
+        if (reservado === null) return true;
+
+        const [gravado, indexados] = await redis.multi()
+          .set(chave, JSON.stringify(valor), { ex: LEAD_PENDING_TTL_SECONDS })
+          .zadd(LEAD_PENDING_INDEX, { score, member: chave })
+          .exec();
+        if (gravado !== "OK" || (indexados !== 1 && indexados !== 0)) throw new Error("Falha ao indexar lead pendente");
+        return true;
+      }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("Tempo limite de gravação")), REDIS_WRITE_TIMEOUT_MS);
       }),
     ]);
-    if (gravado !== "OK" || (indexados !== 1 && indexados !== 0)) throw new Error("Falha ao indexar lead pendente");
-    return true;
   } catch {
     console.error("Falha ao guardar lead pendente");
     return false;
@@ -62,6 +70,20 @@ export async function listarLeadsPendentes() {
   const redis = getRedis();
   if (!redis) return null;
 
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      consultarLeadsPendentes(redis),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Tempo limite de consulta")), REDIS_LIST_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function consultarLeadsPendentes(redis: Redis) {
   const corte = Date.now() - LEAD_PENDING_TTL_SECONDS * 1_000;
   await redis.zremrangebyscore(LEAD_PENDING_INDEX, "-inf", corte - 1);
 
@@ -202,15 +224,15 @@ export async function handleLeadRequest(request: Request): Promise<Response> {
   const webhook = process.env.BITRIX24_WEBHOOK_URL;
   if (!webhook) {
     console.error("Webhook do CRM não configurado");
-    const guardado = await guardarLeadPendente(parsed.data, "crm_nao_configurado");
-    return Response.json({ success: false, error: "Serviço de envio indisponível", whatsapp: true, guardado }, { status: 500 });
+    await guardarLeadPendente(parsed.data, "crm_nao_configurado");
+    return Response.json({ success: false, error: "Serviço de envio indisponível", whatsapp: true }, { status: 500 });
   }
   try {
     const leadId = await createLead(parsed.data, webhook);
     return Response.json({ success: true, leadId });
   } catch {
     console.error("Falha ao criar lead no CRM");
-    const guardado = await guardarLeadPendente(parsed.data, "crm_falhou");
-    return Response.json({ success: false, error: "Não foi possível enviar a simulação", whatsapp: true, guardado }, { status: 502 });
+    await guardarLeadPendente(parsed.data, "crm_falhou");
+    return Response.json({ success: false, error: "Não foi possível enviar a simulação", whatsapp: true }, { status: 502 });
   }
 }

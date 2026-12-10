@@ -35,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("/api/lead/pendentes", () => {
@@ -76,6 +77,22 @@ describe("/api/lead/pendentes", () => {
     expect(redis.zrange).toHaveBeenCalledWith("leads-pendentes", 0, 199, { rev: true });
     expect(redis.zrem).toHaveBeenCalledWith("leads-pendentes", chaves[1]);
     expect(redis.zremrangebyscore).toHaveBeenCalledWith("leads-pendentes", "-inf", agora - 2_592_000_001);
+  });
+
+  it("retorna 503 ao atingir o limite total de 5 segundos da consulta", async () => {
+    vi.useFakeTimers();
+    redis.zremrangebyscore.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(0), 4_000)));
+    redis.zrange.mockReturnValue(new Promise(() => {}));
+
+    const resposta = GET(request(token));
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(redis.zrange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const response = await resposta;
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Serviço indisponível" });
+    verificarHeaders(response);
   });
 
   it("busca mais registros quando um membro expirado ocupa vaga entre os 200 primeiros", async () => {

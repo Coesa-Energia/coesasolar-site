@@ -36,6 +36,7 @@ export const simulationFormSchema = z.object({
 
 const whatsappMessage = "Olá! Tentei fazer a simulação no site da COESA e deu erro. Pode me ajudar?";
 const whatsappUrl = `https://wa.me/${COESA_COMPANY.whatsapp}?text=${encodeURIComponent(whatsappMessage)}`;
+const submitErrorMessage = "Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp.";
 
 type FormData = z.infer<typeof simulationFormSchema>;
 
@@ -77,7 +78,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
       if (!response.ok || !result?.success) {
         setSubmitError(true);
         trackLeadEvent("lead_submit_error", source);
-        toast.error('Erro ao enviar simulação. Tente novamente.');
+        toast.error(submitErrorMessage);
         return;
       }
 
@@ -96,7 +97,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
     } catch {
       setSubmitError(true);
       trackLeadEvent("lead_submit_error", source);
-      toast.error('Não foi possível enviar sua simulação. Tente novamente.');
+      toast.error(submitErrorMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -260,6 +261,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
                 onClick={() => trackLeadEvent("lead_error_whatsapp_click", source)}
               >
                 Falar no WhatsApp
+                <span className="sr-only">(abre em nova aba)</span>
               </a>
             </Button>
           </div>
