@@ -1,10 +1,15 @@
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useEconomyCalculator, CalculoResult, TipoInstalacao } from '@/hooks/useEconomyCalculator';
 import { CONCESSIONARIAS_ATENDIDAS } from '@/lib/concessionarias-atendidas';
 import { PUBLIC_DISCOUNT_LABEL, PUBLIC_DISCOUNT_PERCENT } from '@/lib/public-discount';
+import { scheduleSimulationComplete, trackSimulationStart } from '@/lib/analytics-events';
+
+function startCalculator() {
+  trackSimulationStart('economy_calculator');
+}
 
 export function EconomyCalculator() {
   const { config, concessionarias, loading, calcular, getWhatsAppLink } = useEconomyCalculator();
@@ -28,6 +33,11 @@ export function EconomyCalculator() {
     
     return calcular(valorNumerico, PUBLIC_DISCOUNT_PERCENT, cipNumerica, tipoInstalacao, tarifaSelecionada);
   }, [valorNumerico, cipNumerica, cipInvalida, tipoInstalacao, tarifaSelecionada, calcular]);
+
+  useEffect(() => {
+    if (loading || !resultado) return;
+    return scheduleSimulationComplete(valorNumerico, distribuidora);
+  }, [loading, resultado, valorNumerico, distribuidora]);
 
   // Handle input change with currency mask
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -66,7 +76,7 @@ export function EconomyCalculator() {
   }
 
   return (
-    <div className="w-full space-y-2">
+    <div className="w-full space-y-2" onFocusCapture={startCalculator} onChangeCapture={startCalculator}>
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <label htmlFor="valor-conta-simulacao" className="block text-sm font-medium text-[#425547]">Quanto você paga de luz por mês?</label>
@@ -140,6 +150,7 @@ export function EconomyCalculator() {
           </div>
           <p className="mt-2 text-xs leading-relaxed text-[#6b7168]">Valores simulados com médias de mercado. Uma proposta personalizada considera sua fatura real.</p>
           <a
+            data-wa-position="calculadora"
             href={getWhatsAppLink('Simulei minha economia no site e queria uma proposta inicial, sofIA!')}
             target="_blank"
             rel="noopener noreferrer"

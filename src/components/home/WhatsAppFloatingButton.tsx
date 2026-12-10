@@ -22,6 +22,7 @@ export function WhatsAppFloatingButton() {
 
   return (
     <motion.a
+      data-wa-position="botao_flutuante"
       href={whatsappUrl}
       target="_blank"
       rel="noopener noreferrer"

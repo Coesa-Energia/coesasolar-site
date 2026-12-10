@@ -1,12 +1,17 @@
+import { trackSimulationStart } from "./analytics-events";
+
+type LeadEvent = "lead_submit_error" | "lead_validation_error" | "lead_cta_click" | "lead_form_open" | "lead_form_start" | "lead_error_whatsapp_click";
+
 export type LeadPrefill = { telefone?: string; valorConta?: string };
 
-export function trackLeadEvent(name: string, source: string) {
+export function trackLeadEvent(name: LeadEvent, source: string) {
   if (typeof window === "undefined") return;
   (window as Window & { gtag?: (...args: unknown[]) => void }).gtag?.("event", name, { source });
 }
 
 export function openLeadForm(source: string, prefill: LeadPrefill = {}) {
   trackLeadEvent("lead_cta_click", source);
+  trackSimulationStart(source);
   window.dispatchEvent(new CustomEvent("coesa:open-lead-form", { detail: { source, prefill } }));
 }
 

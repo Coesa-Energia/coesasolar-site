@@ -21,6 +21,7 @@ import { CONCESSIONARIAS_ATENDIDAS } from "@/lib/concessionarias-atendidas";
 import { toast } from "sonner";
 import { ThankYouModal } from "./ThankYouModal";
 import { formatLeadBill, formatLeadBillInput, parseLeadBill, trackLeadEvent, type LeadPrefill } from "@/lib/lead-funnel";
+import { trackGeneratedLead, trackSimulationStart } from "@/lib/analytics-events";
 import { formatarWhatsapp } from "@/lib/carreiras/form-utils";
 
 export const simulationFormSchema = z.object({
@@ -69,21 +70,21 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
     setIsSubmitting(true);
     
     try {
+      const website = honeypotRef.current?.value ?? "";
       const response = await fetch("/api/lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, website: honeypotRef.current?.value ?? "" }),
+        body: JSON.stringify({ ...data, website }),
       });
       const result = await response.json();
-      if (!response.ok || !result?.success) {
+      if (!response.ok || result?.success !== true) {
         setSubmitError(true);
         trackLeadEvent("lead_submit_error", source);
         toast.error(submitErrorMessage);
         return;
       }
 
-      // Success! Show thank you modal
-      trackLeadEvent("generate_lead", source);
+      if (!website.trim()) trackGeneratedLead(source, data.concessionaria);
       setSubmittedName(data.nome);
       setShowThankYou(true);
       
@@ -128,6 +129,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
           if (started.current) return;
           started.current = true;
           trackLeadEvent("lead_form_start", source);
+          trackSimulationStart(source);
         }}
         onSubmit={(event) => {
           setSubmitError(false);

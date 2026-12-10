@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Script from "next/script"
 import { AUTOBLOG_PROFILE } from "@/lib/autoblog-profile"
 import { shouldLoadAnalytics } from "@/lib/analytics/should-track"
+import { WhatsAppClickTracker } from "@/components/analytics/WhatsAppClickTracker"
 import "../index.css"
 
 const publicDescription = "Desconto de até 20% sobre a energia compensada, conforme a proposta. Energia solar por assinatura sem investimento inicial e sem obras."
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt-BR" suppressHydrationWarning className="motion-safe:scroll-smooth">
       <body>
+        <WhatsAppClickTracker />
         {children}
         {gaMeasurementId && (
           <>
