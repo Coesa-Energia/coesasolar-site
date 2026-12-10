@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { COESA_COMPANY } from "@/lib/coesa-company";
 import { CONCESSIONARIAS_ATENDIDAS } from "@/lib/concessionarias-atendidas";
 import { toast } from "sonner";
 import { ThankYouModal } from "./ThankYouModal";
@@ -33,6 +34,10 @@ export const simulationFormSchema = z.object({
   ),
 });
 
+const whatsappMessage = "Olá! Tentei fazer a simulação no site da COESA e deu erro. Pode me ajudar?";
+const whatsappUrl = `https://wa.me/${COESA_COMPANY.whatsapp}?text=${encodeURIComponent(whatsappMessage)}`;
+const submitErrorMessage = "Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp.";
+
 type FormData = z.infer<typeof simulationFormSchema>;
 
 export function SimulationForm({ compact = false, prefill, source = "inline_form" }: { compact?: boolean; prefill?: LeadPrefill; source?: string } = {}) {
@@ -40,6 +45,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
   const started = useRef(false);
   const honeypotRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(false);
   const [showThankYou, setShowThankYou] = useState(false);
   const [submittedName, setSubmittedName] = useState("");
   const {
@@ -70,8 +76,9 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
       });
       const result = await response.json();
       if (!response.ok || !result?.success) {
+        setSubmitError(true);
         trackLeadEvent("lead_submit_error", source);
-        toast.error('Erro ao enviar simulação. Tente novamente.');
+        toast.error(submitErrorMessage);
         return;
       }
 
@@ -87,10 +94,10 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
       setValue("valorConta", "");
       setValue("concessionaria", "");
       
-    } catch (err) {
+    } catch {
+      setSubmitError(true);
       trackLeadEvent("lead_submit_error", source);
-      console.error('Submit error:', err);
-      toast.error('Não foi possível enviar sua simulação. Tente novamente.');
+      toast.error(submitErrorMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -122,7 +129,10 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
           started.current = true;
           trackLeadEvent("lead_form_start", source);
         }}
-        onSubmit={handleSubmit(onSubmit, () => trackLeadEvent("lead_validation_error", source))}
+        onSubmit={(event) => {
+          setSubmitError(false);
+          return handleSubmit(onSubmit, () => trackLeadEvent("lead_validation_error", source))(event);
+        }}
         className={compact ? "grid gap-4 sm:grid-cols-2" : "space-y-5"}
       >
         <div className="space-y-2">
@@ -237,6 +247,25 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
             </>
           )}
         </Button>
+
+        {submitError && (
+          <div className={`space-y-3 rounded-sm border border-red-400/40 bg-white/10 p-4 ${compact ? "sm:col-span-2" : ""}`}>
+            <p role="alert" className="text-sm text-white">
+              Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp que a equipe continua o atendimento.
+            </p>
+            <Button asChild className="rounded-sm bg-white text-black hover:bg-white/90">
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackLeadEvent("lead_error_whatsapp_click", source)}
+              >
+                Falar no WhatsApp
+                <span className="sr-only">(abre em nova aba)</span>
+              </a>
+            </Button>
+          </div>
+        )}
 
         <p className={`pt-2 text-center text-xs text-white/40 ${compact ? "sm:col-span-2" : ""}`}>
           A COESA entrará em contato por WhatsApp ou e-mail
