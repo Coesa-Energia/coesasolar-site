@@ -281,6 +281,62 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: repaired }));
   });
 
+  it('qualifica bifásica com 50 kWh sem nova chamada ao modelo e publica', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Corpo válido.', 'A ligação bifásica cobra 50 kWh.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    const article = { ...ARTICLE_STUB, bodies, content };
+    try {
+      await expect(qualityGateAndPublishStep('kw', article, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('A ligação bifásica a 3 condutores cobra 50 kWh.'),
+    }));
+  });
+
+  it('pede correção da seção ambígua e bloqueia se a frase persistir', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Corpo válido.', 'A ligação bifásica cobra 30 ou 50 kWh.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    const article = { ...ARTICLE_STUB, bodies, content };
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', article, content, null, [], null, null))
+        .resolves.toEqual({ error: 'unqualified_biphasic_50_kwh' });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledWith('kw', article.structure, bodies, [
+      expect.objectContaining({ severity: 'P0', section: 'Seção 2', fix_instruction: expect.stringContaining('REN ANEEL 1.000/2021, art. 291') }),
+    ]);
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it('publica depois que a correção da seção ambígua qualifica a ligação', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Corpo válido.', 'A ligação bifásica cobra 30 ou 50 kWh.'];
+    const repaired = ['Corpo válido.', 'A bifásica a 2 condutores cobra 30 kWh e a bifásica a 3 condutores, 50 kWh.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(repaired);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining(repaired[1]!) }));
+  });
+
   const claim = 'sem multa';
   it.each([
     ['H2', { sections: [{ ...ARTICLE_STUB.structure.sections[0]!, h2: claim }] }],
