@@ -9,7 +9,7 @@
 // negócio (piso de palavras, alerta na 1ª falha do dia, circuit breaker de
 // saldo) migraram da rota síncrona pra dentro do workflow, mas continuam
 // sendo os MESMOS invariantes, testados com os MESMOS valores reais.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -249,15 +249,22 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content, meta_desc: article.meta_desc }));
   });
 
-  it('regenera só a seção afetada e bloqueia a publicação se a promessa persistir', async () => {
-    const body = 'Cancele quando quiser.';
-    const article = { ...ARTICLE_STUB, bodies: ['Seção válida', body] };
-    regenerateSectionsWithFeedback.mockResolvedValueOnce(article.bodies);
-    assembleArticleMarkdown.mockReturnValueOnce(body);
-    await expect(qualityGateAndPublishStep('kw', article, body, null, [], null, null))
-      .resolves.toEqual({ error: 'forbidden_contract_claim:cancele quando quiser' });
+  it('regenera só a seção com promessa em tabela e bloqueia a publicação se a promessa persistir', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Seção válida', '| Plano | Cancele quando quiser |'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    const article = { ...ARTICLE_STUB, bodies, content };
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', article, content, null, [], null, null))
+        .resolves.toEqual({ error: 'forbidden_contract_claim:cancele quando quiser' });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
     expect(regenerateSectionsWithFeedback).toHaveBeenCalledTimes(1);
-    expect(regenerateSectionsWithFeedback).toHaveBeenCalledWith('kw', article.structure, article.bodies, [
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledWith('kw', article.structure, bodies, [
       expect.objectContaining({
         severity: 'P0', section: 'Seção 2',
         fix_instruction: expect.stringContaining('Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.'),
@@ -266,19 +273,23 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     expect(insertArticle).not.toHaveBeenCalled();
   });
 
-  it('publica depois de corrigir a promessa no corpo sem alterar a estrutura', async () => {
-    const body = 'Nosso plano é sem multa.';
-    const repaired = 'Consulte as condições do contrato.';
-    const article = { ...ARTICLE_STUB, bodies: ['Seção válida', body] };
-    const bodies = ['Seção válida', repaired];
-    regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
-    assembleArticleMarkdown.mockReturnValueOnce(repaired);
-
-    await expect(qualityGateAndPublishStep('kw', article, body, null, [], null, null))
-      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
-    expect(assembleArticleMarkdown).toHaveBeenCalledWith(article.structure, bodies);
+  it('troca a promessa no corpo pelo termo contratual aprovado sem nova chamada ao modelo', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Seção válida', 'Energia por assinatura. Nosso plano é sem multa.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
     expect(regenerateWithFeedback).not.toHaveBeenCalled();
-    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: repaired }));
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('Energia por assinatura. Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.'),
+    }));
   });
 
   it('qualifica bifásica com 50 kWh sem nova chamada ao modelo e publica', async () => {
@@ -336,6 +347,131 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     }
     expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining(repaired[1]!) }));
   });
+
+  it('troca desconto fechado pela forma com até sem nova chamada ao modelo e publica', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Corpo válido.', 'Assinantes têm desconto de 20% sobre a energia compensada.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('desconto de até 20% sobre a energia compensada'),
+    }));
+  });
+
+  it('pede correção da seção com desconto ambíguo e bloqueia se persistir', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Corpo válido.', 'Assinantes têm desconto de **20%** na energia.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ error: 'fixed_discount_claim:desconto de 20%' });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledWith('kw', ARTICLE_STUB.structure, bodies, [
+      expect.objectContaining({ severity: 'P0', section: 'Seção 2', fix_instruction: expect.stringContaining('desconto de até 20% sobre a energia compensada') }),
+    ]);
+    expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it('corrige bifásica e desconto no mesmo artigo e publica', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['A ligação bifásica cobra 50 kWh.', 'Economize 20% na energia compensada.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringMatching(/bifásica a 3 condutores cobra 50 kWh[\s\S]*Economize até 20%/),
+    }));
+  });
+
+  describe.each([
+    ['forbidden_contract_claim', '| Plano | Sem fidelidade |', 'forbidden_contract_claim:sem fidelidade', 'Os planos com desconto têm fidelidade de 12 a 36 meses'],
+    ['forbidden_contract_claim (corpo)', 'Plano sem fidelidade.', undefined, 'Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.'],
+    ['internal_note', 'Texto pronto. Nota interna: revisar valores.', 'internal_note:nota interna', 'nunca deixe nota interna'],
+    ['internal_note:todo', 'TODO: conferir fonte da tarifa.', 'internal_note:todo', 'nunca deixe nota interna'],
+    ['unqualified_biphasic_50_kwh', 'A ligação bifásica cobra 50 kWh.', undefined, 'bifásica a 3 condutores cobra 50 kWh'],
+    ['unqualified_biphasic_50_kwh (ambíguo)', 'A ligação bifásica cobra 30 ou 50 kWh.', 'unqualified_biphasic_50_kwh', 'REN ANEEL 1.000/2021, art. 291'],
+    ['forbidden_image_claim', '![Painel](/p.webp)\n_Selo de qualidade da usina_', 'forbidden_image_claim:selo', 'nunca cite selo'],
+    ['fixed_discount_claim', 'Assinantes têm desconto de 20% na energia compensada.', undefined, 'desconto de até 20% na energia compensada'],
+    ['fixed_discount_claim (ambíguo)', 'Assinantes têm desconto de **20%** na energia.', 'fixed_discount_claim:desconto de 20%', 'desconto de até 20% sobre a energia compensada'],
+  ] as Array<[string, string, string | undefined, string]>)('trava %s', (_name, body, blockedError, expected) => {
+    const run = async (regenerated: string) => {
+      const { assembleArticleMarkdown: assemble } =
+        await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+      assembleArticleMarkdown.mockImplementation(assemble);
+      const bodies = ['Corpo válido.', body];
+      const content = assemble(ARTICLE_STUB.structure, bodies);
+      regenerateSectionsWithFeedback.mockReset();
+      regenerateSectionsWithFeedback.mockResolvedValueOnce(['Corpo válido.', regenerated]);
+      try {
+        return await qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null);
+      } finally {
+        assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+      }
+    };
+
+    if (blockedError) {
+      it('regenera a seção uma vez com a regra da trava e bloqueia se persistir', async () => {
+        await expect(run(body)).resolves.toEqual({ error: blockedError });
+        expect(regenerateSectionsWithFeedback).toHaveBeenCalledTimes(1);
+        expect(regenerateSectionsWithFeedback).toHaveBeenCalledWith('kw', ARTICLE_STUB.structure, expect.any(Array), [
+          expect.objectContaining({ severity: 'P0', section: 'Seção 2', fix_instruction: expect.stringContaining(expected) }),
+        ]);
+        expect(insertArticle).not.toHaveBeenCalled();
+      });
+
+      it('publica quando a regeneração única limpa a seção', async () => {
+        await expect(run('Texto revisado e sem pendências.')).resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+        expect(regenerateSectionsWithFeedback).toHaveBeenCalledTimes(1);
+        expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining('Texto revisado e sem pendências.') }));
+      });
+    } else {
+      it('reescreve pela forma aprovada sem regeneração e publica', async () => {
+        await expect(run(body)).resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+        expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
+        expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining(expected) }));
+      });
+    }
+  });
+
+  it('soma todas as travas em no máximo uma regeneração extra', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Nota interna: revisar.', 'A ligação bifásica cobra 30 ou 50 kWh.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    regenerateSectionsWithFeedback.mockReset();
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ error: 'internal_note:nota interna' });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledTimes(1);
+    expect(regenerateSectionsWithFeedback.mock.calls[0]![3]).toHaveLength(2);
+  });
+
+  afterAll(() => regenerateSectionsWithFeedback.mockReset());
 
   const claim = 'sem multa';
   it.each([
