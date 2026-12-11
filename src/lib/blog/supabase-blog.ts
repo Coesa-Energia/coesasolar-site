@@ -16,6 +16,7 @@
 // servidor-only: escrevem com service role via getServiceClient(), sempre
 // atrás de rotas autenticadas (CRON_SECRET ou chave de API própria).
 import { createClient } from '@supabase/supabase-js';
+import { isBlockedSlug } from './blocked-articles';
 import { normalizePublicDiscountClaim } from '@/lib/public-discount';
 
 const TABLES = {
@@ -187,6 +188,7 @@ export async function getPublishedKeywords(signal?: AbortSignal): Promise<string
 }
 
 export async function insertArticle(input: InsertArticleInput): Promise<string> {
+  if (isBlockedSlug(input.slug)) throw new Error('blocked_slug');
   // Guest post: insert direto com service role (byline de convidado). A rota
   // /api/blog/guest-posts é protegida por CRON_SECRET — nunca rota pública.
   if (input.guest_author) {
