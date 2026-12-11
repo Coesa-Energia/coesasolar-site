@@ -3,7 +3,7 @@ import { createByokClient } from '@/lib/ai/byok';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 import { buildEditorialBriefSection, type EditorialBrief } from '@/lib/blog/editorial-calendar';
 import { MAX_TITLE_CHARS, normalizeKeywordText } from './keyword-title';
-import { CONTRACT_CLAIM_RULE, DISPONIBILIDADE_RULE, findForbiddenClaims } from './forbidden-claims';
+import { findForbiddenClaims, GUARD_RULES_PROMPT } from './forbidden-claims';
 import type { JudgeIssue } from '@/lib/blog/quality-gate';
 
 export { normalizeKeywordText } from './keyword-title';
@@ -85,8 +85,7 @@ ao fim. Cada H2, exemplo e o fechamento reforçam essa única ideia — nada de 
   e a posição do artigo.
 
 ## REGRAS
-- ${CONTRACT_CLAIM_RULE}
-- ${DISPONIBILIDADE_RULE}
+${GUARD_RULES_PROMPT}
 - Mínimo 2 sinais de E-E-A-T: experiência prática, dado de mercado com fonte,
   norma técnica, ou posicionamento honesto (reconhecer limitações quando verdadeiro).
 - Dados concretos > percentuais vagos: "R$ 3.200/mês" em vez de "até 40%".
@@ -227,8 +226,7 @@ REGRAS OBRIGATÓRIAS:
 - summary_bullets: 3 a 5 frases CURTAS, cada uma auto-contida (entrega a ideia sozinha, sem depender
   do resto do artigo) — vira o box "Em resumo" citável por IA de busca.
 - cover_image_prompt e image_prompt de cada seção sempre em inglês, fotorrealista, sem texto/logo.
-- ${CONTRACT_CLAIM_RULE}
-- ${DISPONIBILIDADE_RULE}
+${GUARD_RULES_PROMPT}
 - Manter a persona, tom e vocabulário proibido do prompt de redação do ${brand.name}.
 - Seja DIRETO: esta etapa é só planejamento, não é o artigo final. Não elabore demais.`;
 
@@ -478,8 +476,7 @@ Persona: ${editorial.persona}. Tom: ${editorial.tone}.
 
 Escreva SOMENTE o corpo desta seção em markdown — SEM o título H2 (será adicionado por fora),
 SEM front-matter, SEM comentários. Regras:
-- ${CONTRACT_CLAIM_RULE}
-- ${DISPONIBILIDADE_RULE}
+${GUARD_RULES_PROMPT}
 - NUNCA use "## " (H2) dentro do corpo — mesmo se o brief cobrir mais de um sub-tema, o H2
   desta seção já existe por fora. Se precisar de sub-divisão, use "### " (H3).
 - Parágrafos máx 4 linhas, uma ideia por parágrafo.

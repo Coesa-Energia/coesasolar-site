@@ -32,7 +32,7 @@ import { runQualityGateLoop, type QualityGateResult, type JudgeIssue } from '@/l
 import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
 import { scoreInternalLinks } from '@/lib/blog/internal-links';
 import { distributeArticle, buildDistributionArticle } from '@/lib/blog/distribution';
-import { CONTRACT_TERMS, DISPONIBILIDADE_RULE, findForbiddenArticleContent, findForbiddenClaims, qualifyBiphasic50Kwh } from '@/lib/blog/forbidden-claims';
+import { findForbiddenArticleContent, findForbiddenClaims, findGuardError, repairGuardedText, ruleForGuardError } from '@/lib/blog/forbidden-claims';
 import { normalizePublicDiscountClaim } from '@/lib/public-discount';
 import { isEligibleBlogKeyword } from '@/lib/blog/keyword-title';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
@@ -210,55 +210,35 @@ export async function qualityGateAndPublishStep(
     finalWordCount = countArticleWords(finalContent.content);
   }
 
-  if (findForbiddenClaims(finalContent.content).length > 0) {
-    const { article: current } = finalContent;
-    const contractIssue = (section: string, claims: string[]): JudgeIssue => ({
-      severity: 'P0',
-      category: 'content_quality',
-      section,
-      problem: `Promessa contratual proibida: ${claims.join(', ')}.`,
-      fix_instruction: `Remova a promessa. Se precisar citar o assunto, use exatamente: "${CONTRACT_TERMS}"`,
-    });
-    const issues = current.structure.sections.flatMap((section, index) => {
-      const claims = findForbiddenClaims(current.bodies[index] ?? '');
-      return claims.length > 0 ? [contractIssue(section.h2, claims)] : [];
-    });
-    if (issues.length > 0) {
-      finalContent = await regenerateWithIssues(finalContent, issues);
-      finalWordCount = countArticleWords(finalContent.content);
-    }
-  }
-
-  const biphasicError = 'unqualified_biphasic_50_kwh';
-  const qualifyBiphasic = (gate: GateContent): GateContent => {
-    const { article: a } = gate;
-    const qualified: ArticleWithSections = {
-      ...a,
-      bodies: a.bodies.map(qualifyBiphasic50Kwh),
-      structure: {
-        ...a.structure,
-        faq: a.structure.faq.map(f => ({ ...f, question: qualifyBiphasic50Kwh(f.question), answer: qualifyBiphasic50Kwh(f.answer) })),
-        summary_bullets: a.structure.summary_bullets.map(qualifyBiphasic50Kwh),
-      },
+  if (findGuardError(finalContent.content)) {
+    const repair = (gate: GateContent): GateContent => {
+      const { article: a } = gate;
+      const fixed: ArticleWithSections = {
+        ...a,
+        bodies: a.bodies.map(body => repairGuardedText(body, { contract: true })),
+        structure: {
+          ...a.structure,
+          faq: a.structure.faq.map(f => ({
+            ...f,
+            question: repairGuardedText(f.question, { contract: false }),
+            answer: repairGuardedText(f.answer, { contract: false }),
+          })),
+          summary_bullets: a.structure.summary_bullets.map(bullet => repairGuardedText(bullet, { contract: false })),
+        },
+      };
+      const changed = JSON.stringify([fixed.bodies, fixed.structure.faq, fixed.structure.summary_bullets])
+        !== JSON.stringify([a.bodies, a.structure.faq, a.structure.summary_bullets]);
+      return changed ? rebuildContent(fixed) : gate;
     };
-    const changed = JSON.stringify([qualified.bodies, qualified.structure.faq, qualified.structure.summary_bullets])
-      !== JSON.stringify([a.bodies, a.structure.faq, a.structure.summary_bullets]);
-    return changed ? rebuildContent(qualified) : gate;
-  };
-  if (findForbiddenArticleContent(normalizePublicDiscountClaim(finalContent.content)) === biphasicError) {
-    finalContent = qualifyBiphasic(finalContent);
+    finalContent = repair(finalContent);
     const { article: current } = finalContent;
-    const issues: JudgeIssue[] = current.structure.sections.flatMap((section, index) =>
-      findForbiddenArticleContent(current.bodies[index] ?? '') === biphasicError
-        ? [{
-          severity: 'P0',
-          category: 'content_quality',
-          section: section.h2,
-          problem: 'Bifásica com 50 kWh sem dizer que é a ligação a 3 condutores.',
-          fix_instruction: DISPONIBILIDADE_RULE,
-        }]
-        : []);
-    if (issues.length > 0) finalContent = qualifyBiphasic(await regenerateWithIssues(finalContent, issues));
+    const issues: JudgeIssue[] = current.structure.sections.flatMap((section, index) => {
+      const error = findGuardError(current.bodies[index] ?? '');
+      return error
+        ? [{ severity: 'P0', category: 'content_quality', section: section.h2, problem: `Trava editorial: ${error}.`, fix_instruction: ruleForGuardError(error) }]
+        : [];
+    });
+    if (issues.length > 0) finalContent = repair(await regenerateWithIssues(finalContent, issues));
     finalWordCount = countArticleWords(finalContent.content);
   }
 
