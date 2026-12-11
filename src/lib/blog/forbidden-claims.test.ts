@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACT_TERMS, findForbiddenArticleContent, findForbiddenClaims } from './forbidden-claims';
+import { CONTRACT_TERMS, findForbiddenArticleContent, findForbiddenClaims, qualifyBiphasic50Kwh } from './forbidden-claims';
 
 describe('findForbiddenClaims', () => {
   it.each([
@@ -161,5 +161,74 @@ describe('findForbiddenArticleContent', () => {
     '<pre><code>20% de desconto</code></pre>',
   ])('permite %s', content => {
     expect(findForbiddenArticleContent(content, 'Painéis solares')).toBeUndefined();
+  });
+});
+
+describe('qualifyBiphasic50Kwh', () => {
+  const drafts = [
+    [
+      '## Quanto custa a disponibilidade',
+      '',
+      'Toda unidade paga um mínimo. A ligação bifásica cobra 50 kWh por mês, mesmo sem consumo.',
+      '',
+      '| Ligação | Mínimo |',
+      '| --- | --- |',
+      '| Monofásica | 30 kWh |',
+      '| Bifásica | 50 kWh |',
+      '| Trifásica | 100 kWh |',
+    ].join('\n'),
+    [
+      '### Exemplo na fatura da Cemig',
+      '',
+      '- Monofásica: 30 kWh',
+      '- **Bifásico**: 50 kWh',
+      '- Trifásica: 100 kWh',
+      '',
+      'Numa casa bifásica, o custo de disponibilidade equivale a 50 kWh; acima disso, os créditos abatem o consumo.',
+    ].join('\n'),
+    [
+      '## Perguntas Frequentes',
+      '',
+      '### Quanto paga uma ligação bifásica?',
+      '',
+      'O equivalente a 50 kWh na tarifa da distribuidora. Quem consome 400 kWh paga pela energia usada.',
+      '',
+      '- Em resumo: residências bifásicas pagam no mínimo 50kWh.',
+    ].join('\n'),
+  ];
+
+  it.each(drafts)('qualifica todas as frases do rascunho e passa na trava', draft => {
+    expect(findForbiddenArticleContent(draft)).toBe('unqualified_biphasic_50_kwh');
+    const fixed = qualifyBiphasic50Kwh(draft);
+    expect(findForbiddenArticleContent(fixed)).toBeUndefined();
+    expect(fixed.split('\n').filter(line => /bif[aá]sic/i.test(line) && /50\s*kwh/i.test(line) && !/3 condutores/.test(line)))
+      .toEqual([]);
+    expect(qualifyBiphasic50Kwh(fixed)).toBe(fixed);
+  });
+
+  it('preserva o restante do texto', () => {
+    expect(qualifyBiphasic50Kwh('| Bifásica | 50 kWh |\n| Monofásica | 30 kWh |'))
+      .toBe('| Bifásica a 3 condutores | 50 kWh |\n| Monofásica | 30 kWh |');
+    expect(qualifyBiphasic50Kwh('- **Bifásico**: 50 kWh')).toBe('- **Bifásico a 3 condutores**: 50 kWh');
+  });
+
+  it.each([
+    'A ligação bifásica cobra 30 ou 50 kWh.',
+    'A ligação bifásica a 2 fios cobra 50 kWh.',
+    'A ligação bifásica cobra\n50 kWh.',
+  ])('não reescreve caso ambíguo e a trava continua bloqueando: %s', content => {
+    expect(qualifyBiphasic50Kwh(content)).toBe(content);
+    expect(findForbiddenArticleContent(content)).toBe('unqualified_biphasic_50_kwh');
+  });
+
+  it.each([
+    ['Plano sem fidelidade. A ligação bifásica cobra 50 kWh.', undefined, 'sem fidelidade'],
+    ['A ligação bifásica cobra 50 kWh. Nota interna: revisar.', 'internal_note:nota interna', undefined],
+    ['A ligação bifásica cobra 50 kWh. Ganhe 20% de desconto.', 'fixed_discount_claim:20% de desconto', undefined],
+    ['A ligação bifásica cobra 50 kWh.\n\n![Selo de qualidade](/foto.webp)', 'forbidden_image_claim:selo', undefined],
+  ])('mantém as outras travas: %s', (content, articleError, claim) => {
+    const fixed = qualifyBiphasic50Kwh(content);
+    expect(findForbiddenArticleContent(fixed)).toBe(articleError);
+    expect(findForbiddenClaims(fixed)).toEqual(claim ? [claim] : []);
   });
 });
