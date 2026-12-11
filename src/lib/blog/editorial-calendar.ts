@@ -1,7 +1,7 @@
 // src/lib/blog/editorial-calendar.ts
 // Calendário editorial no banco: pauta planejada TEM precedência sobre o seed
 // rotativo — o dono agenda, o pipeline publica na data (se scheduled_date for
-// hoje ou antes; data futura espera, e o dia sem pauta cai no seed).
+// hoje ou antes; data futura espera, e sem pauta planejada vale a reserva editorial).
 import { getServiceClient, readAllBlogRows } from '@/lib/blog/supabase-blog';
 
 import { isEligibleBlogKeyword } from './keyword-title';
@@ -66,8 +66,8 @@ function toBrief(row: PlannedRow): EditorialBrief {
   };
 }
 
-/** Próxima pauta com data ≤ hoje. Null = dia sem pauta (usa seed/GSC). */
-export async function getNextPlannedEntry(): Promise<PlannedEntry | null> {
+/** Próxima pauta planejada, inédita e elegível para a data. */
+export async function getNextPlannedEntry(publishedKeywords: string[]): Promise<PlannedEntry | null> {
   const supabase = getClient();
   const today = new Date().toISOString().slice(0, 10);
   const rows = await readAllBlogRows<PlannedRow>((from, to) => supabase
@@ -79,7 +79,11 @@ export async function getNextPlannedEntry(): Promise<PlannedEntry | null> {
     .order('id', { ascending: true })
     .range(from, to), 'editorial_planned_unavailable');
 
-  const row = rows.find(entry => isEligibleBlogKeyword(entry.keyword, 'editorial-calendar/planned'));
+  const published = new Set(publishedKeywords.map(keyword => keyword.trim().toLowerCase()));
+  const row = rows.find(entry =>
+    !published.has(entry.keyword.trim().toLowerCase())
+    && isEligibleBlogKeyword(entry.keyword, 'editorial-calendar/planned'),
+  );
   return row ? { keyword: row.keyword, ...toBrief(row) } : null;
 }
 

@@ -9,14 +9,16 @@ import { NextRequest } from 'next/server';
 import { FatalError } from 'workflow';
 import { getNextPlannedEntry, getAvailableEditorialReserves } from '@/lib/blog/editorial-calendar';
 import { fetchTopKeyword } from '@/lib/blog/gsc';
-import { getPublishedKeywords } from '@/lib/blog/supabase-blog';
+import { getPublishedKeywords, insertArticle, insertRunLog } from '@/lib/blog/supabase-blog';
+import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
+import { sendFailureAlertEmail } from '@/lib/blog/alert';
 
 const claimMock = vi.fn();
 
 vi.mock('@/lib/blog/supabase-blog', () => ({
   claimBlogRunToday: () => claimMock(),
   insertArticle: vi.fn(),
-  insertRunLog: vi.fn(),
+  insertRunLog: vi.fn().mockResolvedValue(undefined),
   getPublishedKeywords: vi.fn(),
   getLinkCandidates: vi.fn(),
   markAlertedIfFirstFailureToday: vi.fn().mockResolvedValue(true),
@@ -63,7 +65,7 @@ vi.mock('@/lib/blog/distribution', () => ({
 vi.mock('@/lib/autoblog-profile', () => ({ AUTOBLOG_PROFILE: {} }));
 
 const { GET } = await import('@/app/api/blog/generate/route');
-const { resolveKeywordAndBriefStep } = await import('@/workflows/generate-article');
+const { generateArticleWorkflow, resolveKeywordAndBriefStep } = await import('@/workflows/generate-article');
 
 function authorizedRequest(): NextRequest {
   return new NextRequest('http://localhost/api/blog/generate', {
@@ -116,56 +118,69 @@ describe('seleção de pauta com reserva editorial', () => {
     vi.mocked(getAvailableEditorialReserves).mockReset().mockResolvedValue([reserve]);
   });
 
-  it('usa a reserva aprovada quando o Google recusa a credencial e a reserva antiga está esgotada', async () => {
-    vi.mocked(fetchTopKeyword).mockRejectedValue(new FatalError('gsc_invalid_grant_no_keyword'));
+  it('usa a reserva aprovada sem deixar erro do GSC interromper a seleção', async () => {
+    vi.mocked(fetchTopKeyword).mockRejectedValue(new Error('GSC indisponível'));
     await expect(resolveKeywordAndBriefStep()).resolves.toEqual({
       keyword: reserve.keyword, brief: reserve, usedEditorialReserve: true,
     });
     expect(getAvailableEditorialReserves).toHaveBeenCalledExactlyOnceWith(['pauta publicada']);
+    expect(fetchTopKeyword).not.toHaveBeenCalled();
   });
 
-  it('conserva a precedência da pauta planejada, do GSC e da reserva antiga', async () => {
+  it('prioriza a pauta planejada elegível e não consulta outras fontes', async () => {
     const planned = { ...reserve, keyword: 'pauta planejada' };
     vi.mocked(getNextPlannedEntry).mockResolvedValueOnce(planned);
     await expect(resolveKeywordAndBriefStep()).resolves.toEqual({
       keyword: planned.keyword, brief: planned, usedEditorialReserve: false,
     });
+    expect(getNextPlannedEntry).toHaveBeenCalledExactlyOnceWith(['pauta publicada']);
     expect(fetchTopKeyword).not.toHaveBeenCalled();
-    vi.mocked(fetchTopKeyword).mockResolvedValueOnce('pauta do GSC').mockResolvedValueOnce('pauta antiga');
-    await expect(resolveKeywordAndBriefStep()).resolves.toEqual({
-      keyword: 'pauta do GSC', brief: null, usedEditorialReserve: false,
-    });
-    await expect(resolveKeywordAndBriefStep()).resolves.toEqual({
-      keyword: 'pauta antiga', brief: null, usedEditorialReserve: false,
-    });
     expect(getAvailableEditorialReserves).not.toHaveBeenCalled();
   });
 
-  it('preserva a falha terminal original quando todas as fontes estão esgotadas', async () => {
-    const failure = new FatalError('gsc_invalid_grant_no_keyword');
-    vi.mocked(fetchTopKeyword).mockRejectedValue(failure);
-    vi.mocked(getAvailableEditorialReserves).mockResolvedValue([]);
-    await expect(resolveKeywordAndBriefStep()).rejects.toBe(failure);
+  it('no cenário de 10/12, registra falta de pauta aprovada e para antes de gerar', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const invalid = [
+        'como projetar a economia com energia solar por assinatura para consumo sazonal',
+        'como avaliar os créditos de energia solar para o comércio local',
+        'como comparar diferentes ofertas de energia solar por assinatura para o seu comércio',
+      ];
+      expect(invalid.map(keyword => keyword.length)).toEqual([78, 63, 84]);
+      vi.mocked(getAvailableEditorialReserves).mockResolvedValue(invalid.map(keyword => ({ ...reserve, keyword })));
+      vi.mocked(fetchTopKeyword).mockResolvedValue('sugestão inédita sem aval editorial');
+
+      const reason = 'keyword_not_resolved: nenhuma pauta editorial aprovada elegível; reponha o calendário';
+      await expect(resolveKeywordAndBriefStep()).rejects.toBeInstanceOf(FatalError);
+      await expect(generateArticleWorkflow()).resolves.toEqual({ slug: null, error: reason });
+      expect(insertRunLog).toHaveBeenCalledWith({ keyword: undefined, status: 'error', error: reason });
+      expect(sendFailureAlertEmail).toHaveBeenCalledWith(expect.objectContaining({ error: reason }));
+      expect(checkOpenRouterBalance).not.toHaveBeenCalled();
+      expect(insertArticle).not.toHaveBeenCalled();
+      expect(fetchTopKeyword).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
   });
 
-  it('consulta a reserva quando o Search Console não retorna pauta inédita', async () => {
+  it('atribui origem e conserva briefing mesmo quando a mesma pauta poderia vir do GSC', async () => {
+    vi.mocked(fetchTopKeyword).mockResolvedValue(reserve.keyword);
     await expect(resolveKeywordAndBriefStep()).resolves.toEqual({
       keyword: reserve.keyword, brief: reserve, usedEditorialReserve: true,
     });
+    expect(fetchTopKeyword).not.toHaveBeenCalled();
   });
 
-  it('registra a decisão de origem quando o GSC devolve o mesmo termo de uma reserva', async () => {
-    vi.mocked(fetchTopKeyword).mockResolvedValue(reserve.keyword);
-    await expect(resolveKeywordAndBriefStep()).resolves.toEqual({
-      keyword: reserve.keyword, brief: null, usedEditorialReserve: false,
-    });
-    expect(getAvailableEditorialReserves).not.toHaveBeenCalled();
-  });
-
-  it('mantém falhas inesperadas retentáveis sem mudar de fonte', async () => {
-    const failure = new Error('unexpected');
-    vi.mocked(fetchTopKeyword).mockRejectedValue(failure);
+  it('não confunde indisponibilidade de leitura com estoque vazio', async () => {
+    const failure = new Error('editorial_planned_unavailable');
+    vi.mocked(getNextPlannedEntry).mockRejectedValueOnce(failure);
     await expect(resolveKeywordAndBriefStep()).rejects.toBe(failure);
     expect(getAvailableEditorialReserves).not.toHaveBeenCalled();
+
+    const reserveFailure = new Error('editorial_reserve_unavailable');
+    vi.mocked(getAvailableEditorialReserves).mockRejectedValueOnce(reserveFailure);
+    await expect(resolveKeywordAndBriefStep()).rejects.toBe(reserveFailure);
   });
 });

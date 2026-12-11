@@ -20,7 +20,7 @@ vi.mock('@/lib/blog/supabase-blog', () => ({
   claimBlogRunToday: vi.fn(),
   insertArticle,
   insertRunLog,
-  getPublishedKeywords: vi.fn(),
+  getPublishedKeywords: vi.fn().mockResolvedValue([]),
   getLinkCandidates: vi.fn(),
   markAlertedIfFirstFailureToday,
 }));
@@ -33,7 +33,6 @@ vi.mock('@/lib/blog/openrouter-budget', () => ({ checkOpenRouterBalance }));
 
 const getNextPlannedEntry = vi.fn();
 const getAvailableEditorialReserves = vi.fn();
-const fetchTopKeyword = vi.fn();
 const saveOutlineStructure = vi.fn();
 vi.mock('@/lib/blog/editorial-calendar', () => ({
   getNextPlannedEntry,
@@ -41,7 +40,6 @@ vi.mock('@/lib/blog/editorial-calendar', () => ({
   markPublished: vi.fn(),
   saveOutlineStructure,
 }));
-vi.mock('@/lib/blog/gsc', () => ({ fetchTopKeyword }));
 const regenerateSectionsWithFeedback = vi.fn();
 const regenerateWithFeedback = vi.fn();
 const assembleArticleMarkdown = vi.fn(() => 'conteúdo regenerado');
@@ -117,9 +115,8 @@ describe('resolveKeywordAndBriefStep', () => {
     'como comparar diferentes ofertas de energia solar por assinatura para o seu comércio',
   ].map(makeReserve);
 
-  it('pula a primeira reserva após esgotar pauta e GSC', async () => {
+  it('pula a primeira reserva inelegível sem pauta planejada', async () => {
     getNextPlannedEntry.mockResolvedValueOnce(null);
-    fetchTopKeyword.mockResolvedValueOnce(undefined);
     getAvailableEditorialReserves.mockResolvedValueOnce(reserves);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -139,7 +136,6 @@ describe('resolveKeywordAndBriefStep', () => {
     const forbidden = makeReserve('energia solar sem fidelidade');
     const valid = reserves[1]!;
     getNextPlannedEntry.mockResolvedValueOnce(null);
-    fetchTopKeyword.mockResolvedValueOnce(undefined);
     getAvailableEditorialReserves.mockResolvedValueOnce([forbidden, valid]);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -152,17 +148,16 @@ describe('resolveKeywordAndBriefStep', () => {
     }
   });
 
-  it.each([
-    [reserves[0]!.keyword, reserves[3]!.keyword],
-    ['energia solar sem fidelidade', 'energia solar sem multa'],
-  ])('ignora pauta %s e consulta GSC %s e segue para a reserva', async (planned, gsc) => {
-    getNextPlannedEntry.mockResolvedValueOnce(makeReserve(planned));
-    fetchTopKeyword.mockResolvedValueOnce(gsc);
-    getAvailableEditorialReserves.mockResolvedValueOnce([reserves[2]]);
-    await expect(resolveKeywordAndBriefStep()).resolves.toMatchObject({
-      keyword: reserves[2]!.keyword, usedEditorialReserve: true,
-    });
-  });
+  it.each([reserves[0]!.keyword, 'energia solar sem fidelidade'])(
+    'pula pauta planejada inelegível e segue para a reserva (%s)',
+    async (planned) => {
+      getNextPlannedEntry.mockResolvedValueOnce(makeReserve(planned));
+      getAvailableEditorialReserves.mockResolvedValueOnce([reserves[2]]);
+      await expect(resolveKeywordAndBriefStep()).resolves.toMatchObject({
+        keyword: reserves[2]!.keyword, usedEditorialReserve: true,
+      });
+    },
+  );
 });
 
 describe('qualityGateAndPublishStep — promessas contratuais', () => {

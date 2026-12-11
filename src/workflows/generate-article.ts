@@ -10,7 +10,6 @@ import {
 } from '@/lib/blog/supabase-blog';
 import { sendFailureAlertEmail } from '@/lib/blog/alert';
 import { getAvailableEditorialReserves, getNextPlannedEntry, markPublished, saveOutlineStructure, type EditorialBrief } from '@/lib/blog/editorial-calendar';
-import { fetchTopKeyword } from '@/lib/blog/gsc';
 import {
   generateArticleStructure,
   writeSection,
@@ -50,31 +49,20 @@ export async function checkBalanceStep(): Promise<void> {
 
 export async function resolveKeywordAndBriefStep(): Promise<{
   keyword: string;
-  brief: EditorialBrief | null;
+  brief: EditorialBrief;
   usedEditorialReserve: boolean;
 }> {
   'use step';
-  try {
-    const planned = await getNextPlannedEntry();
-    if (planned?.keyword && isEligibleBlogKeyword(planned.keyword, 'workflow/planned')) return { keyword: planned.keyword, brief: planned, usedEditorialReserve: false };
-  } catch (err) {
-    console.warn('[workflow/generate-article] Calendário indisponível:', err);
+  const publishedKeywords = await getPublishedKeywords();
+  const planned = await getNextPlannedEntry(publishedKeywords);
+  if (planned && isEligibleBlogKeyword(planned.keyword, 'workflow/planned')) {
+    return { keyword: planned.keyword, brief: planned, usedEditorialReserve: false };
   }
 
-  const existingKeywords = await getPublishedKeywords();
-  let rejectedGrant: FatalError | undefined;
-  try {
-    const keyword = await fetchTopKeyword(existingKeywords);
-    if (keyword && isEligibleBlogKeyword(keyword, 'workflow/gsc')) return { keyword, brief: null, usedEditorialReserve: false };
-  } catch (error) {
-    if (!(error instanceof FatalError) || error.message !== 'gsc_invalid_grant_no_keyword') throw error;
-    rejectedGrant = error;
-  }
-
-  const reserves = await getAvailableEditorialReserves(existingKeywords);
+  const reserves = await getAvailableEditorialReserves(publishedKeywords);
   const reserve = reserves.find(entry => isEligibleBlogKeyword(entry.keyword, 'workflow/reserve'));
   if (reserve) return { keyword: reserve.keyword, brief: reserve, usedEditorialReserve: true };
-  throw rejectedGrant ?? new Error('keyword_not_resolved');
+  throw new FatalError('keyword_not_resolved: nenhuma pauta editorial aprovada elegível; reponha o calendário');
 }
 
 async function resolveInternalLinksStep(keyword: string): Promise<InternalLink[]> {
@@ -323,10 +311,9 @@ export async function generateArticleWorkflow(): Promise<GenerateArticleResult> 
   let keyword: string | undefined;
 
   try {
-    await checkBalanceStep();
-
     const resolved = await resolveKeywordAndBriefStep();
     keyword = resolved.keyword;
+    await checkBalanceStep();
     const kw = resolved.keyword;
 
     const internalLinks = await resolveInternalLinksStep(kw);

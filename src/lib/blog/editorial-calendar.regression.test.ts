@@ -1,7 +1,7 @@
 // REGRESSÃO: calendário editorial — pauta planejada vence o seed; pauta enriquece o prompt.
 import { describe, it, expect, vi } from 'vitest';
 import { getServiceClient } from '@/lib/blog/supabase-blog';
-import { pickPlannedKeyword, buildEditorialBriefSection, getAvailableEditorialReserves, type EditorialBrief } from './editorial-calendar';
+import { pickPlannedKeyword, buildEditorialBriefSection, getAvailableEditorialReserves, getNextPlannedEntry, type EditorialBrief } from './editorial-calendar';
 
 vi.mock('@/lib/blog/supabase-blog', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/blog/supabase-blog')>(),
@@ -96,6 +96,19 @@ describe('reserva editorial', () => {
     vi.mocked(getServiceClient).mockReturnValue({ from } as unknown as ReturnType<typeof getServiceClient>);
     return { from, ...query };
   }
+
+  it('pula uma pauta planejada já publicada sem perder a próxima pauta válida', async () => {
+    const row = { related_keywords: [], competitors: [], attention_points: null };
+    const query = calendarQuery({ data: [
+      { ...row, keyword: ' Já Publicada ' },
+      { ...row, keyword: 'pauta inédita aprovada' },
+    ], count: 2, error: null });
+
+    await expect(getNextPlannedEntry(['já publicada'])).resolves.toMatchObject({
+      keyword: 'pauta inédita aprovada',
+    });
+    expect(query.eq).toHaveBeenCalledExactlyOnceWith('status', 'planned');
+  });
 
   it('lê reservas disponíveis, ignora publicadas e deduplica pautas mantendo o briefing', async () => {
     const row = { related_keywords: ['cliente b2b'], competitors: [], attention_points: 'Dados oficiais' };
