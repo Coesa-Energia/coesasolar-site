@@ -3,7 +3,7 @@ import OpenAI from 'openai';
 export type ByokCapability = 'fast' | 'quality' | 'critical';
 
 export const BYOK_MODELS: Record<ByokCapability, readonly [string, string]> = {
-  fast: ['openai/gpt-5-nano', 'anthropic/claude-haiku-5.5'],
+  fast: ['openai/gpt-6-luna', 'anthropic/claude-haiku-5.5'],
   quality: ['openai/gpt-6.1-sol', 'anthropic/claude-sonnet-5.5'],
   critical: ['openai/gpt-6-astra', 'anthropic/claude-opus-5.5'],
 };
