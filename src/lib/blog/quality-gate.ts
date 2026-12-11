@@ -41,6 +41,9 @@ export interface QualityGateResult {
   categories: JudgeCategories | null;
 }
 
+/** Teto de saída do judge (JSON + raciocínio do tier fast). */
+export const JUDGE_MAX_TOKENS = 8000;
+
 const JUDGE_SYSTEM_PROMPT = `Você é um editor sênior avaliando um artigo de blog já pronto,
 prestes a ser publicado. Julgue com rigor — o objetivo é pegar o que passou pelo checklist
 estrutural automático mas ainda tem problema de qualidade real.
@@ -179,7 +182,11 @@ export async function runQualityGate(articleContent: string): Promise<QualityGat
         { role: 'system', content: JUDGE_SYSTEM_PROMPT },
         { role: 'user', content: articleContent },
       ],
-      max_tokens: 2000,
+      // REGRESSÃO 11/12/2026 (P0 do CF Gauss, mesma cadeia BYOK fast): gpt-6-luna e o fallback
+      // claude-haiku-5.5 cortaram em finish_reason=length com teto baixo (Haiku gasta 2,4K–4,2K
+      // só de raciocínio). Com 2000 o judge (JSON com issues) truncava e o gate era pulado em
+      // silêncio (fail-open). Só se paga o que é gerado.
+      max_tokens: JUDGE_MAX_TOKENS,
     });
 
     const text = response.choices[0]?.message?.content ?? '';
