@@ -20,6 +20,9 @@ vi.mock('@/lib/blog/supabase-blog', () => ({
   getPublishedKeywords: vi.fn(),
   getLinkCandidates: vi.fn(),
   markAlertedIfFirstFailureToday: vi.fn().mockResolvedValue(true),
+  startBlogAttempt: vi.fn().mockResolvedValue('att-claim'),
+  finishBlogAttempt: vi.fn().mockResolvedValue(undefined),
+  linkBlogAttemptWorkflow: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@/lib/blog/alert', () => ({ sendFailureAlertEmail: vi.fn().mockResolvedValue(undefined) }));

@@ -22,6 +22,7 @@ import { normalizePublicDiscountClaim } from '@/lib/public-discount';
 const TABLES = {
   articles: 'coesa_articles',
   runLog: 'coesa_blog_run_log',
+  runAttempts: 'coesa_blog_run_attempts',
 } as const;
 
 function getClient() {
@@ -256,6 +257,91 @@ export async function insertRunLog(params: {
     p_error: params.error ?? null,
   });
   if (error) console.error('[insertRunLog] RPC error:', error.message);
+}
+
+export type BlogAttemptStatus = 'already_run' | 'claim_error' | 'dispatch_error' | 'success' | 'error';
+
+const ATTEMPT_SLOTS: Array<[number, string]> = [[6 * 60, '06h00'], [10 * 60 + 30, '10h30'], [15 * 60 + 50, '15h50']];
+const ATTEMPT_SLOT_TOLERANCE_MIN = 20;
+const ATTEMPT_ERROR_MAX = 1000;
+
+export function attemptSlot(at: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(at);
+  const hour = Number(parts.find(p => p.type === 'hour')?.value ?? '0');
+  const minute = Number(parts.find(p => p.type === 'minute')?.value ?? '0');
+  const total = hour * 60 + minute;
+  const match = ATTEMPT_SLOTS.find(([slotMin]) => Math.abs(total - slotMin) <= ATTEMPT_SLOT_TOLERANCE_MIN);
+  if (match) return match[1];
+  return `avulso-${String(hour).padStart(2, '0')}h${String(minute).padStart(2, '0')}`;
+}
+
+export function sanitizeAttemptError(error: string | undefined | null): string | null {
+  if (!error) return null;
+  const redacted = error
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [oculto]')
+    .replace(/\b(sk|rk|pk|or|sb)[-_][A-Za-z0-9_-]{12,}/g, '[oculto]')
+    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g, '[jwt oculto]')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email oculto]');
+  return redacted.length > ATTEMPT_ERROR_MAX ? `${redacted.slice(0, ATTEMPT_ERROR_MAX - 3)}...` : redacted;
+}
+
+export async function startBlogAttempt(at: Date = new Date()): Promise<string | null> {
+  try {
+    const supabase = getServiceClient();
+    const { data, error } = await supabase
+      .from(TABLES.runAttempts)
+      .insert({ slot: attemptSlot(at), status: 'running' })
+      .select('id')
+      .single();
+    if (error) {
+      console.error('[startBlogAttempt] insert error:', error.message);
+      return null;
+    }
+    return (data as { id?: string } | null)?.id ?? null;
+  } catch (err) {
+    console.error('[startBlogAttempt] falhou:', err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
+export async function finishBlogAttempt(
+  id: string | null | undefined,
+  result: { status: BlogAttemptStatus; error?: string | null; keyword?: string | null; slug?: string | null; workflowRunId?: string | null },
+): Promise<void> {
+  if (!id) return;
+  try {
+    const supabase = getServiceClient();
+    const { error } = await supabase
+      .from(TABLES.runAttempts)
+      .update({
+        status: result.status,
+        finished_at: new Date().toISOString(),
+        error: sanitizeAttemptError(result.error),
+        keyword: result.keyword ? result.keyword.slice(0, 300) : null,
+        slug: result.slug ? result.slug.slice(0, 300) : null,
+        ...(result.workflowRunId ? { workflow_run_id: result.workflowRunId.slice(0, 200) } : {}),
+      })
+      .eq('id', id);
+    if (error) console.error('[finishBlogAttempt] update error:', error.message);
+  } catch (err) {
+    console.error('[finishBlogAttempt] falhou:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+export async function linkBlogAttemptWorkflow(id: string | null | undefined, workflowRunId: string): Promise<void> {
+  if (!id) return;
+  try {
+    const supabase = getServiceClient();
+    const { error } = await supabase
+      .from(TABLES.runAttempts)
+      .update({ workflow_run_id: workflowRunId.slice(0, 200) })
+      .eq('id', id);
+    if (error) console.error('[linkBlogAttemptWorkflow] update error:', error.message);
+  } catch (err) {
+    console.error('[linkBlogAttemptWorkflow] falhou:', err instanceof Error ? err.message : String(err));
+  }
 }
 
 /** Candidatos de interlinkagem: slugs/títulos publicados para alimentar o prompt. */

@@ -15,9 +15,15 @@ import { NextRequest } from 'next/server';
 
 const claimBlogRunToday = vi.fn();
 const markAlertedIfFirstFailureToday = vi.fn();
+const startBlogAttempt = vi.fn();
+const finishBlogAttempt = vi.fn();
+const linkBlogAttemptWorkflow = vi.fn();
 vi.mock('@/lib/blog/supabase-blog', () => ({
   claimBlogRunToday,
   markAlertedIfFirstFailureToday,
+  startBlogAttempt,
+  finishBlogAttempt,
+  linkBlogAttemptWorkflow,
   // A rota importa workflows/generate-article.ts (pra tipar GenerateArticleResult
   // via generate-status/route.ts, mas o workflow em si é importado transitivamente
   // por editorial-calendar.ts via getServiceClient) — mock vazio evita I/O real.
@@ -45,6 +51,9 @@ describe('GET /api/blog/generate', () => {
     vi.clearAllMocks();
     process.env.CRON_SECRET = 'test-secret';
     markAlertedIfFirstFailureToday.mockResolvedValue(true);
+    startBlogAttempt.mockResolvedValue('att-1');
+    finishBlogAttempt.mockResolvedValue(undefined);
+    linkBlogAttemptWorkflow.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -75,6 +84,8 @@ describe('GET /api/blog/generate', () => {
     const body = await response.json();
     expect(body.message).toBe('already_run_today');
     expect(mockStart).not.toHaveBeenCalled();
+    expect(startBlogAttempt).toHaveBeenCalledTimes(1);
+    expect(finishBlogAttempt).toHaveBeenCalledWith('att-1', { status: 'already_run' });
   });
 
   it('claim error (infra) → 500, alerta disparado, nunca dispara workflow', async () => {
@@ -88,6 +99,7 @@ describe('GET /api/blog/generate', () => {
     expect(body.error).toBe('claim_failed');
     expect(mockStart).not.toHaveBeenCalled();
     expect(sendFailureAlertEmail).toHaveBeenCalledWith(expect.objectContaining({ error: 'claim_failed' }));
+    expect(finishBlogAttempt).toHaveBeenCalledWith('att-1', { status: 'claim_error', error: 'claim_failed' });
   });
 
   it('claim ok → dispara start(generateArticleWorkflow, []) e responde 202 com runId', async () => {
@@ -102,7 +114,9 @@ describe('GET /api/blog/generate', () => {
     expect(body).toEqual({ ok: true, runId: 'wrun_teste' });
     expect(mockStart).toHaveBeenCalledTimes(1);
     const [, args] = mockStart.mock.calls[0];
-    expect(args).toEqual([]);
+    expect(args).toEqual(['att-1']);
+    expect(linkBlogAttemptWorkflow).toHaveBeenCalledWith('att-1', 'wrun_teste');
+    expect(finishBlogAttempt).not.toHaveBeenCalled();
   });
 
   it('start() lança → 500, alerta disparado com a mensagem real', async () => {
@@ -116,5 +130,19 @@ describe('GET /api/blog/generate', () => {
     const body = await response.json();
     expect(body.error).toBe('workflow_dispatch_failed');
     expect(sendFailureAlertEmail).toHaveBeenCalledWith(expect.objectContaining({ error: 'workflow_dispatch_failed' }));
+    expect(finishBlogAttempt).toHaveBeenCalledWith('att-1', { status: 'dispatch_error', error: 'workflow_dispatch_failed' });
+  });
+
+  it('registro da tentativa indisponível (startBlogAttempt devolve null) não impede o disparo', async () => {
+    startBlogAttempt.mockResolvedValue(null);
+    claimBlogRunToday.mockResolvedValue('claimed');
+    mockStart.mockResolvedValue({ runId: 'wrun_sem_registro' });
+
+    const { GET } = await import('./route');
+    const response = await GET(makeRequest());
+
+    expect(response.status).toBe(202);
+    const [, args] = mockStart.mock.calls[0];
+    expect(args).toEqual([null]);
   });
 });

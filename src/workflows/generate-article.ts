@@ -4,6 +4,7 @@ import {
   claimBlogRunToday,
   insertArticle,
   insertRunLog,
+  finishBlogAttempt,
   getPublishedKeywords,
   getLinkCandidates,
   markAlertedIfFirstFailureToday,
@@ -319,9 +320,18 @@ async function distributeStep(
   }
 }
 
-export async function recordFailureStep(keyword: string | undefined, errorMsg: string): Promise<void> {
+export async function recordFailureStep(
+  keyword: string | undefined,
+  errorMsg: string,
+  attemptId?: string | null,
+): Promise<void> {
   'use step';
   await insertRunLog({ keyword, status: 'error', error: errorMsg }).catch(() => {});
+  try {
+    await finishBlogAttempt(attemptId, { status: 'error', error: errorMsg, keyword });
+  } catch (err) {
+    console.warn('[workflow/generate-article] Registro da tentativa falhou:', err);
+  }
   const isFirstFailureToday = await markAlertedIfFirstFailureToday().catch(() => false);
   if (isFirstFailureToday) {
     const runDate = new Date().toISOString().slice(0, 10);
@@ -330,7 +340,16 @@ export async function recordFailureStep(keyword: string | undefined, errorMsg: s
 }
 
 
-export async function generateArticleWorkflow(): Promise<GenerateArticleResult> {
+export async function recordSuccessStep(attemptId: string | null | undefined, keyword: string, slug: string): Promise<void> {
+  'use step';
+  try {
+    await finishBlogAttempt(attemptId, { status: 'success', keyword, slug });
+  } catch (err) {
+    console.warn('[workflow/generate-article] Registro da tentativa falhou:', err);
+  }
+}
+
+export async function generateArticleWorkflow(attemptId: string | null = null): Promise<GenerateArticleResult> {
   'use workflow';
 
   let keyword: string | undefined;
@@ -388,8 +407,14 @@ export async function generateArticleWorkflow(): Promise<GenerateArticleResult> 
 
     const published = await qualityGateAndPublishStep(kw, article, contentWithCtas, coverUrl, sectionImages, infographicUrl, cta);
     if ('error' in published) {
-      await recordFailureStep(kw, published.error);
+      await recordFailureStep(kw, published.error, attemptId);
       return { slug: null, error: published.error };
+    }
+
+    try {
+      await recordSuccessStep(attemptId, kw, published.slug);
+    } catch (err) {
+      console.warn('[workflow/generate-article] Registro da tentativa falhou (artigo já está no ar):', err);
     }
 
     try {
@@ -408,7 +433,7 @@ export async function generateArticleWorkflow(): Promise<GenerateArticleResult> 
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : String(err);
     console.error('[workflow/generate-article] Pipeline falhou:', errorMsg);
-    await recordFailureStep(keyword, errorMsg);
+    await recordFailureStep(keyword, errorMsg, attemptId);
     return { slug: null, error: errorMsg };
   }
 }
