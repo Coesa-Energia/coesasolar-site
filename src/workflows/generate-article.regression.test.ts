@@ -16,10 +16,12 @@ import { join } from 'node:path';
 const insertArticle = vi.fn();
 const insertRunLog = vi.fn();
 const markAlertedIfFirstFailureToday = vi.fn();
+const finishBlogAttempt = vi.fn();
 vi.mock('@/lib/blog/supabase-blog', () => ({
   claimBlogRunToday: vi.fn(),
   insertArticle,
   insertRunLog,
+  finishBlogAttempt,
   getPublishedKeywords: vi.fn(),
   getLinkCandidates: vi.fn(),
   markAlertedIfFirstFailureToday,
@@ -674,6 +676,15 @@ describe('recordFailureStep — alerta em tempo real na 1ª falha do dia', () =>
     await recordFailureStep('energia solar teste', 'algum erro');
     expect(insertRunLog).toHaveBeenCalledWith({ keyword: 'energia solar teste', status: 'error', error: 'algum erro' });
   });
+
+  it('grava o erro na linha da própria tentativa', async () => {
+    markAlertedIfFirstFailureToday.mockResolvedValue(false);
+    finishBlogAttempt.mockResolvedValue(undefined);
+    await recordFailureStep('energia solar teste', 'unqualified_biphasic_50_kwh', 'att-06h');
+    expect(finishBlogAttempt).toHaveBeenCalledWith('att-06h', {
+      status: 'error', error: 'unqualified_biphasic_50_kwh', keyword: 'energia solar teste',
+    });
+  });
 });
 
 // REGRESSÃO 14/09/2026 (achado da auditoria pedida pelo dono, "garantia irrestrita de
@@ -721,7 +732,11 @@ describe('generateArticleWorkflow — passos pós-publicação não derrubam um 
   });
 
   it('caso positivo: sem falha nos passos pós-publicação, publica normalmente', async () => {
-    const result = await generateArticleWorkflow();
+    finishBlogAttempt.mockResolvedValue(undefined);
+    const result = await generateArticleWorkflow('att-10h30');
+    expect(finishBlogAttempt).toHaveBeenCalledWith('att-10h30', {
+      status: 'success', keyword: 'kw-workflow-test', slug: 'slug-workflow-test',
+    });
     expect(result).toEqual({ slug: 'slug-workflow-test', warnings: [] });
     expect(generateArticleStructure).toHaveBeenCalledTimes(1);
     expect(writeSection).toHaveBeenCalledTimes(ARTICLE_STUB.structure.sections.length);
