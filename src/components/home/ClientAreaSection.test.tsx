@@ -15,7 +15,7 @@ describe("ClientAreaSection", () => {
     expect(screen.getByRole("heading", { name: "A economia aparece em cada fatura." })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Dispositivo da prévia" })).not.toBeInTheDocument();
     for (const link of screen.getAllByRole("link", { name: /Acessar Área do Cliente/ })) {
-      expect(link).toHaveAttribute("href", "https://relatorios.coesasolar.com.br/");
+      expect(link).toHaveAttribute("href", "https://clientes.coesaenergia.com.br/");
     }
   });
 });
