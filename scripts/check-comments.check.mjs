@@ -1,5 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { findComments, check, increases } from './check-comments.mjs';
 
 test('counts JS, TS, and JSX comments without counting markers in strings', () => {
@@ -27,4 +32,53 @@ test('baseline update rejects an increase even when another file decreases', () 
   assert.deepEqual(increases({ 'a.ts': 2, 'b.ts': 0 }, { 'a.ts': 1, 'b.ts': 1 }), [
     'a.ts: 2 comment lines; allowed 1',
   ]);
+});
+
+function sandbox(baseline, source) {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ratchet-'));
+  fs.mkdirSync(path.join(dir, 'scripts'));
+  fs.copyFileSync(path.join(root, 'scripts/check-comments.mjs'), path.join(dir, 'scripts/check-comments.mjs'));
+  fs.writeFileSync(path.join(dir, 'scripts/comment-baseline.json'), baseline);
+  fs.writeFileSync(path.join(dir, 'a.ts'), source);
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'));
+  spawnSync('git', ['init', '-q'], { cwd: dir });
+  spawnSync('git', ['add', '-A'], { cwd: dir });
+  return dir;
+}
+
+function runRatchet(dir, env = {}) {
+  return spawnSync(process.execPath, [path.join(dir, 'scripts/check-comments.mjs')], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, COMMENT_RATCHET_STRICT: '', ...env },
+  });
+}
+
+test('comment count above baseline is a visible warning, not a failure', () => {
+  const dir = sandbox('{}', 'const a = 1 // c\n');
+  try {
+    const result = runRatchet(dir);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /^::warning title=/m);
+    assert.match(result.stderr, /a\.ts: 1 comment lines; allowed 0/);
+    assert.equal(runRatchet(dir, { COMMENT_RATCHET_STRICT: '1' }).status, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('equal count passes without warning; unreadable baseline or unparsable source still fails', () => {
+  const ok = sandbox('{"a.ts": 1}', 'const a = 1 // c\n');
+  const badBaseline = sandbox('{broken', 'const a = 1\n');
+  const badSource = sandbox('{}', 'const = = (\n');
+  try {
+    const result = runRatchet(ok);
+    assert.equal(result.status, 0);
+    assert.doesNotMatch(result.stdout, /::warning/);
+    assert.notEqual(runRatchet(badBaseline).status, 0);
+    assert.notEqual(runRatchet(badSource).status, 0);
+  } finally {
+    for (const dir of [ok, badBaseline, badSource]) fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
