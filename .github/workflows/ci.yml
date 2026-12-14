@@ -18,9 +18,24 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+      - name: Decide o escopo (via curta so para documentacao isolada)
+        id: scope
+        run: node scripts/preflight-scope.mjs
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+      - name: Via curta concluida (documentacao isolada)
+        if: steps.scope.outputs.docs_only == 'true'
+        run: echo "Somente documentacao isolada; bateria de codigo dispensada."
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+        if: steps.scope.outputs.docs_only != 'true'
       - run: npm run preflight:ci
+        if: steps.scope.outputs.docs_only != 'true'
