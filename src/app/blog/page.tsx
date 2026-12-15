@@ -1,4 +1,3 @@
-// src/app/blog/page.tsx
 import type { Metadata } from 'next';
 import { getAllArticles } from '@/lib/blog/supabase-blog';
 import type { ArticleSummary } from '@/lib/blog/supabase-blog';
@@ -8,10 +7,12 @@ import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 
 export const revalidate = 3600; // ISR 1h
 
+const blogUrl = `${AUTOBLOG_PROFILE.brand.siteUrl}/blog`;
+
 export const metadata: Metadata = {
   title: AUTOBLOG_PROFILE.blog.title,
   description: AUTOBLOG_PROFILE.blog.description,
-  alternates: { canonical: `${AUTOBLOG_PROFILE.brand.siteUrl}/blog` },
+  alternates: { canonical: blogUrl },
 };
 
 const PAGE_SIZE = 12;
@@ -39,7 +40,7 @@ export default async function BlogPage() {
         {articles.length === 0 ? (
           <p className="text-center text-muted-foreground">Nenhum artigo publicado ainda.</p>
         ) : (
-          <BlogPagination articles={articles} pageSize={PAGE_SIZE} />
+          <BlogPagination articles={articles} pageSize={PAGE_SIZE} collectionUrl={blogUrl} />
         )}
 
         {/* Captura de leads: só renderiza com plug de CRM ligado no perfil */}
