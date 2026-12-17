@@ -2,6 +2,7 @@ const { withWorkflow } = require('workflow/next')
 
 const { buildArchivedRedirects } = require('./src/lib/blog/archived-redirects.js')
 const { buildBlockedRedirects } = require('./src/lib/blog/blocked-articles.js')
+const { buildLpRedirects } = require('./src/lib/redirects/lp-redirects.js')
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -26,6 +27,7 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      ...buildLpRedirects(),
       {
         source: '/:path((?!api/|\\.well-known/).*)',
         has: [{ type: 'host', value: '(www\\.)?coesasolar\\.com\\.br|www\\.coesaenergia\\.com\\.br' }],
