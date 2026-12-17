@@ -4,9 +4,10 @@ import type { ArticleSummary } from '@/lib/blog/supabase-blog';
 
 interface ArticleCardProps {
   article: ArticleSummary;
+  priority?: boolean;
 }
 
-export default function ArticleCard({ article }: ArticleCardProps) {
+export default function ArticleCard({ article, priority = false }: ArticleCardProps) {
   const date = new Date(article.published_at).toLocaleDateString('pt-BR', {
     day: 'numeric',
     month: 'long',
@@ -23,7 +24,8 @@ export default function ArticleCard({ article }: ArticleCardProps) {
           src={article.cover_url}
           alt={article.title}
           className="w-full h-48 object-cover"
-          loading="lazy"
+          loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : undefined}
         />
       ) : (
         <div className="w-full h-48 bg-primary/5 flex items-center justify-center">

@@ -43,7 +43,8 @@ describe('REGRESSÃO 02/09/2026: sendFailureAlertEmail', () => {
     expect(body.subject).toContain('2026-09-02');
     expect(body.text).toContain('deepseek_structure_failed');
     expect(body.text).toContain('placa solar');
-    expect(body.text).toContain('Retrigger manual');
+    expect(body.text).not.toContain('curl');
+    expect(body.text).not.toContain('/api/blog/generate');
   });
 
   it('orienta renovar o acesso do GSC antes de repetir uma falha terminal de pauta', async () => {

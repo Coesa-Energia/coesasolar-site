@@ -4,6 +4,7 @@ import {
   claimBlogRunToday,
   insertArticle,
   insertRunLog,
+  finishBlogAttempt,
   getPublishedKeywords,
   getLinkCandidates,
   markAlertedIfFirstFailureToday,
@@ -31,7 +32,7 @@ import { runQualityGateLoop, type QualityGateResult, type JudgeIssue } from '@/l
 import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
 import { scoreInternalLinks } from '@/lib/blog/internal-links';
 import { distributeArticle, buildDistributionArticle } from '@/lib/blog/distribution';
-import { CONTRACT_TERMS, findForbiddenArticleContent, findForbiddenClaims } from '@/lib/blog/forbidden-claims';
+import { findForbiddenArticleContent, findForbiddenClaims, findGuardError, repairGuardedText, ruleForGuardError } from '@/lib/blog/forbidden-claims';
 import { normalizePublicDiscountClaim } from '@/lib/public-discount';
 import { isEligibleBlogKeyword } from '@/lib/blog/keyword-title';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
@@ -198,23 +199,36 @@ export async function qualityGateAndPublishStep(
     finalWordCount = countArticleWords(finalContent.content);
   }
 
-  if (findForbiddenClaims(finalContent.content).length > 0) {
+  if (findGuardError(finalContent.content)) {
+    const repair = (gate: GateContent): GateContent => {
+      const { article: a } = gate;
+      const fixed: ArticleWithSections = {
+        ...a,
+        bodies: a.bodies.map(body => repairGuardedText(body, { contract: true })),
+        structure: {
+          ...a.structure,
+          faq: a.structure.faq.map(f => ({
+            ...f,
+            question: repairGuardedText(f.question, { contract: false }),
+            answer: repairGuardedText(f.answer, { contract: false }),
+          })),
+          summary_bullets: a.structure.summary_bullets.map(bullet => repairGuardedText(bullet, { contract: false })),
+        },
+      };
+      const changed = JSON.stringify([fixed.bodies, fixed.structure.faq, fixed.structure.summary_bullets])
+        !== JSON.stringify([a.bodies, a.structure.faq, a.structure.summary_bullets]);
+      return changed ? rebuildContent(fixed) : gate;
+    };
+    finalContent = repair(finalContent);
     const { article: current } = finalContent;
-    const contractIssue = (section: string, claims: string[]): JudgeIssue => ({
-      severity: 'P0',
-      category: 'content_quality',
-      section,
-      problem: `Promessa contratual proibida: ${claims.join(', ')}.`,
-      fix_instruction: `Remova a promessa. Se precisar citar o assunto, use exatamente: "${CONTRACT_TERMS}"`,
+    const issues: JudgeIssue[] = current.structure.sections.flatMap((section, index) => {
+      const error = findGuardError(current.bodies[index] ?? '');
+      return error
+        ? [{ severity: 'P0', category: 'content_quality', section: section.h2, problem: `Trava editorial: ${error}.`, fix_instruction: ruleForGuardError(error) }]
+        : [];
     });
-    const issues = current.structure.sections.flatMap((section, index) => {
-      const claims = findForbiddenClaims(current.bodies[index] ?? '');
-      return claims.length > 0 ? [contractIssue(section.h2, claims)] : [];
-    });
-    if (issues.length > 0) {
-      finalContent = await regenerateWithIssues(finalContent, issues);
-      finalWordCount = countArticleWords(finalContent.content);
-    }
+    if (issues.length > 0) finalContent = repair(await regenerateWithIssues(finalContent, issues));
+    finalWordCount = countArticleWords(finalContent.content);
   }
 
   const [remainingClaim] = findForbiddenClaims(finalContent.content);
@@ -294,9 +308,18 @@ async function distributeStep(
   }
 }
 
-export async function recordFailureStep(keyword: string | undefined, errorMsg: string): Promise<void> {
+export async function recordFailureStep(
+  keyword: string | undefined,
+  errorMsg: string,
+  attemptId?: string | null,
+): Promise<void> {
   'use step';
   await insertRunLog({ keyword, status: 'error', error: errorMsg }).catch(() => {});
+  try {
+    await finishBlogAttempt(attemptId, { status: 'error', error: errorMsg, keyword });
+  } catch (err) {
+    console.warn('[workflow/generate-article] Registro da tentativa falhou:', err);
+  }
   const isFirstFailureToday = await markAlertedIfFirstFailureToday().catch(() => false);
   if (isFirstFailureToday) {
     const runDate = new Date().toISOString().slice(0, 10);
@@ -305,7 +328,16 @@ export async function recordFailureStep(keyword: string | undefined, errorMsg: s
 }
 
 
-export async function generateArticleWorkflow(): Promise<GenerateArticleResult> {
+export async function recordSuccessStep(attemptId: string | null | undefined, keyword: string, slug: string): Promise<void> {
+  'use step';
+  try {
+    await finishBlogAttempt(attemptId, { status: 'success', keyword, slug });
+  } catch (err) {
+    console.warn('[workflow/generate-article] Registro da tentativa falhou:', err);
+  }
+}
+
+export async function generateArticleWorkflow(attemptId: string | null = null): Promise<GenerateArticleResult> {
   'use workflow';
 
   let keyword: string | undefined;
@@ -362,8 +394,14 @@ export async function generateArticleWorkflow(): Promise<GenerateArticleResult> 
 
     const published = await qualityGateAndPublishStep(kw, article, contentWithCtas, coverUrl, sectionImages, infographicUrl, cta);
     if ('error' in published) {
-      await recordFailureStep(kw, published.error);
+      await recordFailureStep(kw, published.error, attemptId);
       return { slug: null, error: published.error };
+    }
+
+    try {
+      await recordSuccessStep(attemptId, kw, published.slug);
+    } catch (err) {
+      console.warn('[workflow/generate-article] Registro da tentativa falhou (artigo já está no ar):', err);
     }
 
     try {
@@ -382,7 +420,7 @@ export async function generateArticleWorkflow(): Promise<GenerateArticleResult> 
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : String(err);
     console.error('[workflow/generate-article] Pipeline falhou:', errorMsg);
-    await recordFailureStep(keyword, errorMsg);
+    await recordFailureStep(keyword, errorMsg, attemptId);
     return { slug: null, error: errorMsg };
   }
 }

@@ -337,3 +337,12 @@ describe('REGRESSÃO: quality-gate — runQualityGateLoop', () => {
     expect(createMock).toHaveBeenCalledTimes(1); // só o julgamento inicial — não rejulga texto idêntico
   });
 });
+
+describe('REGRESSÃO 11/12/2026: teto do judge cabe raciocínio + JSON no tier fast', () => {
+  it('pede max_tokens >= 8000 (2000 truncava com gpt-6-luna/haiku-5.5 e pulava o gate)', async () => {
+    createMock.mockResolvedValueOnce(textResponse(VALID_JUDGE_JSON));
+    await runQualityGate('# Artigo\n\nConteúdo qualquer.');
+    const args = createMock.mock.calls[0][0];
+    expect(args.max_tokens).toBeGreaterThanOrEqual(8000);
+  });
+});

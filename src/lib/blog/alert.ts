@@ -31,11 +31,8 @@ export async function sendFailureAlertEmail(input: FailureAlertInput): Promise<v
     ];
   } else {
     guidance = [
-      'Esta é a 1ª falha do dia — ainda há tentativas automáticas restantes (13:30 e',
-      '18:50 UTC, se ainda não passaram), mas isso pode indicar um problema real que vale',
-      'intervenção manual agora em vez de esperar.',
-      '',
-      'Retrigger manual: curl -H "Authorization: Bearer $CRON_SECRET" https://coesaenergia.com.br/api/blog/generate',
+      'Esta é a 1ª falha do dia. Não dispare o gerador à mão: aguarde a próxima janela automática.',
+      'Se a falha se repetir, avise o responsável técnico.',
     ];
   }
   try {

@@ -41,6 +41,8 @@ export interface QualityGateResult {
   categories: JudgeCategories | null;
 }
 
+export const JUDGE_MAX_TOKENS = 8000;
+
 const JUDGE_SYSTEM_PROMPT = `Você é um editor sênior avaliando um artigo de blog já pronto,
 prestes a ser publicado. Julgue com rigor — o objetivo é pegar o que passou pelo checklist
 estrutural automático mas ainda tem problema de qualidade real.
@@ -179,7 +181,7 @@ export async function runQualityGate(articleContent: string): Promise<QualityGat
         { role: 'system', content: JUDGE_SYSTEM_PROMPT },
         { role: 'user', content: articleContent },
       ],
-      max_tokens: 2000,
+      max_tokens: JUDGE_MAX_TOKENS,
     });
 
     const text = response.choices[0]?.message?.content ?? '';

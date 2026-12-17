@@ -1,4 +1,3 @@
-// src/components/blog/BlogPagination.tsx
 'use client';
 import { useState } from 'react';
 import ArticleCard from './ArticleCard';
@@ -7,18 +6,40 @@ import type { ArticleSummary } from '@/lib/blog/supabase-blog';
 interface BlogPaginationProps {
   articles: ArticleSummary[];
   pageSize: number;
+  collectionUrl?: string;
 }
 
-export default function BlogPagination({ articles, pageSize }: BlogPaginationProps) {
+export default function BlogPagination({ articles, pageSize, collectionUrl }: BlogPaginationProps) {
   const [page, setPage] = useState(1);
   const totalPages = Math.ceil(articles.length / pageSize);
   const visible = articles.slice((page - 1) * pageSize, page * pageSize);
 
+  const firstCover = collectionUrl ? visible.findIndex(article => article.cover_url) : -1;
+  const collection = collectionUrl && visible.length > 0 && {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    url: collectionUrl,
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: visible.map(({ slug }, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        url: `${collectionUrl}/${slug}`,
+      })),
+    },
+  };
+
   return (
     <>
+      {collection && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(collection).replace(/</g, '\\u003c') }}
+        />
+      )}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {visible.map(article => (
-          <ArticleCard key={article.slug} article={article} />
+        {visible.map((article, index) => (
+          <ArticleCard key={article.slug} article={article} priority={index === firstCover} />
         ))}
       </div>
 

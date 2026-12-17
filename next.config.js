@@ -1,6 +1,7 @@
 const { withWorkflow } = require('workflow/next')
 
 const { buildArchivedRedirects } = require('./src/lib/blog/archived-redirects.js')
+const { buildBlockedRedirects } = require('./src/lib/blog/blocked-articles.js')
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -31,6 +32,7 @@ const nextConfig = {
         destination: 'https://coesaenergia.com.br/:path',
         permanent: true,
       },
+      ...buildBlockedRedirects(),
       ...buildArchivedRedirects(),
     ]
   },

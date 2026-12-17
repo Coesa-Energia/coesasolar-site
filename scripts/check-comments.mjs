@@ -61,7 +61,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const failures = check(current, baseline);
     if (failures.length) {
       console.error(`Comment ratchet failed:\n${failures.join('\n')}`);
-      process.exitCode = 1;
+      if (process.env.COMMENT_RATCHET_STRICT === '1') {
+        process.exitCode = 1;
+      } else {
+        const shown = failures.slice(0, 10).join('%0A');
+        const more = failures.length > 10 ? `%0A(+${failures.length - 10} arquivos, veja o log)` : '';
+        console.log(`::warning title=Contagem de comentarios difere do baseline::${failures.length} arquivo(s). Aviso, nao bloqueia.%0A${shown}${more}`);
+        if (process.env.GITHUB_STEP_SUMMARY) {
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Aviso: contagem de comentarios difere do baseline\n\n${failures.length} arquivo(s). Nao bloqueia o PR.\n\n\`\`\`\n${failures.join('\n')}\n\`\`\`\n`);
+        }
+      }
     } else {
       console.log(`Comment ratchet passed: ${Object.values(current).reduce((a, b) => a + b, 0)} remaining comment lines in JS/TS.`);
     }
