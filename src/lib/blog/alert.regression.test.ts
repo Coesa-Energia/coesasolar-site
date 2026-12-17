@@ -43,7 +43,8 @@ describe('REGRESSÃO 02/09/2026: sendFailureAlertEmail', () => {
     expect(body.subject).toContain('2026-09-02');
     expect(body.text).toContain('deepseek_structure_failed');
     expect(body.text).toContain('placa solar');
-    expect(body.text).toContain('Retrigger manual');
+    expect(body.text).not.toContain('curl');
+    expect(body.text).not.toContain('/api/blog/generate');
   });
 
   it('orienta renovar o acesso do GSC antes de repetir uma falha terminal de pauta', async () => {
@@ -58,6 +59,22 @@ describe('REGRESSÃO 02/09/2026: sendFailureAlertEmail', () => {
 
     const body = JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
     expect(body.text).toContain('Renove a autorização de leitura do Search Console da Coesa Solar');
+    expect(body.text).not.toContain('Retrigger manual');
+  });
+
+  it('orienta repor pauta aprovada e esperar a próxima janela quando o estoque acabou', async () => {
+    process.env.RESEND_API_KEY = 're_test';
+    vi.mocked(globalThis.fetch).mockResolvedValue({ ok: true, status: 200 } as Response);
+
+    await sendFailureAlertEmail({
+      keyword: undefined,
+      error: 'keyword_not_resolved: nenhuma pauta editorial aprovada elegível; reponha o calendário',
+      runDate: '2026-12-10',
+    });
+
+    const body = JSON.parse(String(vi.mocked(globalThis.fetch).mock.calls[0][1]?.body));
+    expect(body.text).toContain('responsável editorial');
+    expect(body.text).toContain('próxima janela automática');
     expect(body.text).not.toContain('Retrigger manual');
   });
 
