@@ -25,8 +25,15 @@ describe('REGRESSÃO: /empresas, /comercios e /industrias davam 404', () => {
   for (const host of ['coesaenergia.com.br', 'www.coesaenergia.com.br', 'coesasolar.com.br', 'www.coesasolar.com.br']) {
     for (const path of LP_PATHS) {
       for (const slash of ['', '/']) {
-        it(`${host}/${path}${slash} vai direto para a LP com os parâmetros`, async () => {
-          const response = await respond({ url: `https://${host}/${path}${slash}${QUERY}`, nextConfig })
+        it(`${host}/${path}${slash} chega na LP com os parâmetros`, async () => {
+          let url = `https://${host}/${path}${slash}${QUERY}`
+          if (slash) {
+            const trimmed = await respond({ url, nextConfig })
+            expect(trimmed.status).toBe(308)
+            url = new URL(trimmed.headers.get('location') ?? '', url).toString()
+            expect(url).toBe(`https://${host}/${path}${QUERY}`)
+          }
+          const response = await respond({ url, nextConfig })
           expect(response.status).toBe(307)
           const target = new URL(response.headers.get('location') ?? '')
           expect(target.origin + target.pathname).toBe(`https://lp.coesasolar.com.br/${path}/`)
