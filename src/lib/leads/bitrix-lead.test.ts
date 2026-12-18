@@ -40,6 +40,61 @@ it("guarda apenas um pendente para o mesmo telefone e e-mail normalizados", asyn
 });
 
 describe("POST /api/lead", () => {
+  describe("cópia em sombra para o AIOS", () => {
+    const comAios = () => {
+      vi.stubEnv("AIOS_ENTRADA_LEAD_URL", "https://aios.example.com/api/integracoes/entrada-lead");
+      vi.stubEnv("AIOS_ENTRADA_LEAD_CHAVE", "chave-do-site");
+    };
+
+    it("depois de criar no Bitrix, manda ao AIOS o número do lead e os mesmos campos", async () => {
+      comAios();
+      const fetchMock = vi.fn().mockResolvedValueOnce(json({ result: {} })).mockResolvedValueOnce(json({ result: "123" })).mockResolvedValueOnce(json({ lead_id: 123 }));
+      vi.stubGlobal("fetch", fetchMock);
+      const response = await POST(request());
+      expect(await response.json()).toEqual({ success: true, leadId: "123" });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      const [url, init] = fetchMock.mock.calls[2];
+      expect(url).toBe("https://aios.example.com/api/integracoes/entrada-lead");
+      expect(init.headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer chave-do-site" });
+      const enviado = JSON.parse(init.body);
+      expect(enviado.lead_id).toBe(123);
+      expect(enviado.campos).toEqual(JSON.parse(fetchMock.mock.calls[1][1].body).fields);
+    });
+
+    it.each([
+      ["o AIOS recusa", (f: ReturnType<typeof vi.fn>) => f.mockResolvedValueOnce(json({ error: "Não autorizado" }, 401))],
+      ["o AIOS não responde", (f: ReturnType<typeof vi.fn>) => f.mockRejectedValueOnce(new Error("timeout"))],
+    ])("quando %s, o visitante recebe o sucesso do mesmo jeito", async (_caso, falha) => {
+      comAios();
+      const fetchMock = vi.fn().mockResolvedValueOnce(json({ result: {} })).mockResolvedValueOnce(json({ result: 123 }));
+      falha(fetchMock);
+      vi.stubGlobal("fetch", fetchMock);
+      const response = await POST(request());
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ success: true, leadId: 123 });
+      await vi.waitFor(() => expect(console.warn).toHaveBeenCalled());
+      expect(redis.multi).not.toHaveBeenCalled();
+    });
+
+    it("sem a URL ou a chave do AIOS, não manda cópia", async () => {
+      vi.stubEnv("AIOS_ENTRADA_LEAD_URL", "https://aios.example.com/api/integracoes/entrada-lead");
+      const fetchMock = vi.fn().mockResolvedValueOnce(json({ result: {} })).mockResolvedValueOnce(json({ result: 123 }));
+      vi.stubGlobal("fetch", fetchMock);
+      expect((await POST(request())).status).toBe(200);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("se o Bitrix falha, não manda cópia ao AIOS", async () => {
+      comAios();
+      const fetchMock = vi.fn().mockResolvedValueOnce(json({ result: {} })).mockResolvedValueOnce(json({ error: "x" }, 500));
+      vi.stubGlobal("fetch", fetchMock);
+      expect((await POST(request())).status).toBe(502);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("envia o mapeamento ao Bitrix e resolve a concessionária", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json({ result: { UF_CRM_1759750064: { items: [{ ID: "42", VALUE: "Cemig Distribuição" }] } } })).mockResolvedValueOnce(json({ result: 123 }));
     vi.stubGlobal("fetch", fetchMock);

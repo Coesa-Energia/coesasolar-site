@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { after } from "next/server";
 import { Redis } from "@upstash/redis";
 import { z } from "zod";
 
@@ -20,6 +21,7 @@ const LEAD_PENDING_DEDUPE_SECONDS = 600;
 const LEAD_PENDING_TTL_SECONDS = 2_592_000;
 const LEAD_PENDING_INDEX = "leads-pendentes";
 const LEAD_PENDING_LIMIT = 200;
+const AIOS_TIMEOUT_MS = 5_000;
 
 type MotivoLeadPendente = "crm_falhou" | "crm_nao_configurado";
 type LeadPendente = Lead & { criadoEm: string; motivo: MotivoLeadPendente; origem: "site" };
@@ -205,7 +207,32 @@ async function createLead(lead: Lead, webhook: string) {
   if (!response.ok || !((typeof data.result === "number" && Number.isSafeInteger(data.result) && data.result > 0) || (typeof data.result === "string" && /^[1-9]\d*$/.test(data.result)))) {
     throw new Error("Falha ao criar lead no CRM");
   }
-  return data.result;
+  return { leadId: data.result as number | string, fields };
+}
+
+async function copiarParaAios(fields: Record<string, unknown>, leadId: number | string) {
+  const url = process.env.AIOS_ENTRADA_LEAD_URL;
+  const chave = process.env.AIOS_ENTRADA_LEAD_CHAVE;
+  if (!url || !chave) return;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${chave}` },
+      body: JSON.stringify({ lead_id: Number(leadId), campos: fields }),
+      signal: AbortSignal.timeout(AIOS_TIMEOUT_MS),
+    });
+    if (!response.ok) console.warn(`Cópia do lead para o AIOS recusada (${response.status})`);
+  } catch {
+    console.warn("Falha ao copiar o lead para o AIOS");
+  }
+}
+
+function depoisDaResposta(tarefa: () => Promise<void>) {
+  try {
+    after(tarefa);
+  } catch {
+    void tarefa();
+  }
 }
 
 export async function handleLeadRequest(request: Request): Promise<Response> {
@@ -228,7 +255,8 @@ export async function handleLeadRequest(request: Request): Promise<Response> {
     return Response.json({ success: false, error: "Serviço de envio indisponível", whatsapp: true }, { status: 500 });
   }
   try {
-    const leadId = await createLead(parsed.data, webhook);
+    const { leadId, fields } = await createLead(parsed.data, webhook);
+    depoisDaResposta(() => copiarParaAios(fields, leadId));
     return Response.json({ success: true, leadId });
   } catch {
     console.error("Falha ao criar lead no CRM");
