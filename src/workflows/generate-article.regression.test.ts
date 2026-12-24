@@ -177,8 +177,8 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
   it.each([
     ['title', { title: 'Kw' }],
     ['page_title', { page_title: 'T' }],
-    ['meta_desc', { meta_desc: 'Entenda como funciona a energia solar por assinatura da Coesa Solar e faça sua simulação.' }],
-    ['cover_alt', { cover_alt: 'Painéis solares de uma usina da Coesa Solar' }],
+    ['meta_desc', { meta_desc: 'Entenda como funciona a energia solar por assinatura da COESA e faça sua simulação.' }],
+    ['cover_alt', { cover_alt: 'Painéis solares de uma usina da COESA' }],
   ])('troca a promessa em %s por um valor seguro e publica', async (field, esperado) => {
     const article = { ...ARTICLE_STUB, [field]: 'SEM FIDELIDADE' };
     await expect(qualityGateAndPublishStep('kw', article, 'conteúdo', null, [], null, null))
@@ -256,6 +256,29 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
       .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
     expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining('até 20% de desconto') }));
+  });
+
+  it('troca «Coesa Solar» por «COESA» no texto e nos metadados, sem tocar no endereço dos links', async () => {
+    const article = {
+      ...ARTICLE_STUB,
+      title: 'Coesa Solar: como funciona',
+      page_title: 'Assinatura da Coesa Solar',
+      meta_desc: 'Entenda a Coesa Solar.',
+      cover_alt: 'Usina da Coesa Solar',
+    };
+    runQualityGateLoop.mockResolvedValueOnce({
+      content: { article, content: 'Na Coesa Solar, veja [a busca da Coesa Solar](https://coesaenergia.com.br/?s=Coesa%20Solar).' },
+      judged: { skipped: true },
+    });
+    await expect(qualityGateAndPublishStep('kw', article, 'conteúdo', null, [], null, null))
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'COESA: como funciona',
+      page_title: 'Assinatura da COESA',
+      meta_desc: 'Entenda a COESA.',
+      cover_alt: 'Usina da COESA',
+      content: 'Na COESA, veja [a busca da COESA](https://coesaenergia.com.br/?s=Coesa%20Solar).',
+    }));
   });
 
   it('bloqueia certificação no alt da capa', async () => {
