@@ -100,7 +100,7 @@ export const AUTOBLOG_PROFILE = {
   integrations: {
     googleSearchConsoleEnabled: true, // ligado 02/09/2026 — GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN configurados na Vercel
     imageGenerationEnabled: true,
-    // GA4 do site inteiro (layout): o ID oficial da Coesa Solar. Vazio desligaria
+    // GA4 do site inteiro (layout): o ID oficial da COESA Energia. Vazio desligaria
     // o gtag global — as métricas próprias (Redis/Upstash, ver src/lib/blog/metrics.ts)
     // continuam funcionando de forma independente.
     googleAnalyticsMeasurementId: 'G-TKZQ0VXJ61',

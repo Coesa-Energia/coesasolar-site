@@ -4,7 +4,7 @@
 // mesmo dia útil (foi exatamente a intervenção manual do dono que salvou a publicação de
 // hoje). Fail-open: erro no envio do e-mail NUNCA derruba o pipeline — só fica sem alerta.
 const ALERT_TO = 'testroquette@gmail.com';
-const ALERT_FROM = 'Coesa Solar Blog <alertas@coesaenergia.com.br>';
+const ALERT_FROM = 'COESA Energia Blog <alertas@coesaenergia.com.br>';
 
 export interface FailureAlertInput {
   keyword: string | undefined;
@@ -21,7 +21,7 @@ export async function sendFailureAlertEmail(input: FailureAlertInput): Promise<v
   const guidance = input.error.includes('gsc_invalid_grant_no_keyword')
     ? [
       'O Google rejeitou a credencial de leitura e o blog ficou sem pauta inédita de reserva.',
-      'Renove a autorização de leitura do Search Console da Coesa Solar antes da próxima tentativa.',
+      'Renove a autorização de leitura do Search Console da COESA Energia antes da próxima tentativa.',
     ]
     : [
       'Esta é a 1ª falha do dia — ainda há tentativas automáticas restantes (13:30 e',

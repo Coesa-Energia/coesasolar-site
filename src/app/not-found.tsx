@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
-  title: "Página não encontrada | Coesa Solar",
+  title: "Página não encontrada | COESA Energia",
   robots: { index: false, follow: true },
 }
 

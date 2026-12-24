@@ -24,7 +24,7 @@ type Props = { params: Promise<{ codigo: string }> }
 
 // Página pessoal: fora do Google (cada link é de um cliente).
 export const metadata: Metadata = {
-  title: "Você foi indicado para economizar na conta de luz | Coesa Solar",
+  title: "Você foi indicado para economizar na conta de luz | COESA Energia",
   description: `Um cliente da Coesa indicou você. Economize ${PUBLIC_DISCOUNT_LABEL} na conta de luz com energia solar, sem obras e sem investimento.`,
   robots: { index: false, follow: false },
 }

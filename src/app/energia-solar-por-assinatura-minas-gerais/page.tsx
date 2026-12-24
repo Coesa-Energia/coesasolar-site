@@ -16,7 +16,7 @@ const PATH = "/energia-solar-por-assinatura-minas-gerais"
 const TITLE = "Energia solar por assinatura em Minas Gerais"
 
 export const metadata: Metadata = {
-  title: `${TITLE} | Coesa Solar`,
+  title: `${TITLE} | COESA Energia`,
   description: `Desconto de ${PUBLIC_DISCOUNT_LABEL} na conta de luz para clientes CEMIG e Energisa MG, sem investimento, sem obras e com contratação 100% digital.`,
   alternates: { canonical: `${SITE_URL}${PATH}` },
   openGraph: {

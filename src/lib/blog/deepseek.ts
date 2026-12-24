@@ -23,7 +23,7 @@ const MIN_KEYWORD_LENGTH_FOR_TITLE_FALLBACK = 51;
 
 const { brand, editorial, cta } = AUTOBLOG_PROFILE;
 
-const SYSTEM_PROMPT = `Você redige blogposts para ${brand.name} (${brand.siteUrl}),
+const SYSTEM_PROMPT = `Você redige blogposts para ${brand.orgName} (${brand.siteUrl}),
 ${editorial.businessDescription}. Público: ${editorial.audience}. Escreva em português brasileiro.
 
 ## PERSONA (para quem você escreve)
@@ -101,7 +101,7 @@ ${GUARD_RULES_PROMPT}
   "de acordo com especialistas", "no contexto atual", "vários"/"alguns" sem número.
 
 ## TEMPLATE DO CTA FINAL
-Recapitular o problema em 1 frase. Mencionar que ${brand.name} pode ajudar dentro do seu escopo.
+Recapitular o problema em 1 frase. Mencionar que ${brand.orgName} pode ajudar dentro do seu escopo.
 Convidar para ação de baixo atrito: "${cta.buttonLabel}" com link ${cta.url}.`;
 
 export interface InternalLink {
@@ -183,7 +183,7 @@ export function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
-const STRUCTURE_SYSTEM_PROMPT = `Você é um estrategista de conteúdo SEO para ${brand.name} (${brand.siteUrl}),
+const STRUCTURE_SYSTEM_PROMPT = `Você é um estrategista de conteúdo SEO para ${brand.orgName} (${brand.siteUrl}),
 ${editorial.businessDescription}. Público: ${editorial.audience}.
 
 Gere a ESTRUTURA de um artigo (não o texto completo). Retorne SOMENTE JSON válido:
@@ -227,7 +227,7 @@ REGRAS OBRIGATÓRIAS:
   do resto do artigo) — vira o box "Em resumo" citável por IA de busca.
 - cover_image_prompt e image_prompt de cada seção sempre em inglês, fotorrealista, sem texto/logo.
 ${GUARD_RULES_PROMPT}
-- Manter a persona, tom e vocabulário proibido do prompt de redação do ${brand.name}.
+- Manter a persona, tom e vocabulário proibido do prompt de redação do ${brand.orgName}.
 - Seja DIRETO: esta etapa é só planejamento, não é o artigo final. Não elabore demais.`;
 
 function buildStructureUserPrompt(keyword: string, internalLinks: InternalLink[], brief: EditorialBrief | null): string {
@@ -470,7 +470,7 @@ function maxTokensForSection(wordTarget: number): number {
   return Math.ceil(wordTarget * 2.2) + 3000;
 }
 
-const SECTION_SYSTEM_PROMPT = `Você redige UMA SEÇÃO de um blogpost para ${brand.name} (${brand.siteUrl}).
+const SECTION_SYSTEM_PROMPT = `Você redige UMA SEÇÃO de um blogpost para ${brand.orgName} (${brand.siteUrl}).
 ${editorial.businessDescription}. Público: ${editorial.audience}. Português brasileiro.
 Persona: ${editorial.persona}. Tom: ${editorial.tone}.
 
@@ -1070,7 +1070,7 @@ async function askDeepseek(system: string, user: string, route: string, maxToken
   return choice?.message?.content ?? '';
 }
 
-const OUTLINE_SYSTEM = `Você planeja artigos de blog em português brasileiro para ${brand.name}.
+const OUTLINE_SYSTEM = `Você planeja artigos de blog em português brasileiro para ${brand.orgName}.
 Persona: ${editorial.persona}
 Retorne SOMENTE um JSON válido (sem markdown ao redor):
 {

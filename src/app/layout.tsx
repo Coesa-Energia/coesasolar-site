@@ -10,19 +10,19 @@ const publicDescription = "Desconto de até 20% sobre a energia compensada, conf
 // Next.js exige que os metadados sejam exportados pelo próprio arquivo de layout.
 // eslint-disable-next-line react-refresh/only-export-components
 export const metadata: Metadata = {
-  title: "Coesa Solar - Energia Solar por Assinatura",
+  title: `${AUTOBLOG_PROFILE.brand.orgName} - Energia Solar por Assinatura`,
   description: publicDescription,
   icons: { icon: "/favicon.png" },
   openGraph: {
     type: "website",
-    title: "Coesa Solar - Energia Solar por Assinatura",
+    title: `${AUTOBLOG_PROFILE.brand.orgName} - Energia Solar por Assinatura`,
     description: publicDescription,
     images: ["https://coesaenergia.com.br/og-image.png"],
   },
   twitter: {
     card: "summary_large_image",
     site: "@CoesaSolar",
-    title: "Coesa Solar - Energia Solar por Assinatura",
+    title: `${AUTOBLOG_PROFILE.brand.orgName} - Energia Solar por Assinatura`,
     description: publicDescription,
     images: ["https://coesaenergia.com.br/og-image.png"],
   },
