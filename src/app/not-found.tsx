@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
+import { AUTOBLOG_PROFILE } from "@/lib/autoblog-profile"
 
 export const metadata: Metadata = {
-  title: "Página não encontrada | Coesa Solar",
+  title: `Página não encontrada | ${AUTOBLOG_PROFILE.brand.orgName}`,
   robots: { index: false, follow: true },
 }
 

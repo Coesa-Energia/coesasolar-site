@@ -57,7 +57,7 @@ describe('REGRESSÃO 02/09/2026: sendFailureAlertEmail', () => {
     });
 
     const body = JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
-    expect(body.text).toContain('Renove a autorização de leitura do Search Console da Coesa Solar');
+    expect(body.text).toContain('Renove a autorização de leitura do Search Console da COESA Energia');
     expect(body.text).not.toContain('Retrigger manual');
   });
 
