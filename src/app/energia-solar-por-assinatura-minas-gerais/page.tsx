@@ -4,6 +4,7 @@ import Link from "next/link"
 import { Check, ChevronRight } from "lucide-react"
 import coesaLogo from "@/assets/logos/coesa-black.png"
 import { HomeFooter } from "@/components/home/HomeFooter"
+import { AUTOBLOG_PROFILE } from "@/lib/autoblog-profile"
 import { COESA_COMPANY } from "@/lib/coesa-company"
 import { PUBLIC_DISCOUNT_LABEL } from "@/lib/public-discount"
 import { ORGANIZATION_ID } from "@/lib/seo/home-jsonld"
@@ -16,7 +17,7 @@ const PATH = "/energia-solar-por-assinatura-minas-gerais"
 const TITLE = "Energia solar por assinatura em Minas Gerais"
 
 export const metadata: Metadata = {
-  title: `${TITLE} | COESA Energia`,
+  title: `${TITLE} | ${AUTOBLOG_PROFILE.brand.orgName}`,
   description: `Desconto de ${PUBLIC_DISCOUNT_LABEL} na conta de luz para clientes CEMIG e Energisa MG, sem investimento, sem obras e com contratação 100% digital.`,
   alternates: { canonical: `${SITE_URL}${PATH}` },
   openGraph: {

@@ -36,7 +36,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: { canonical: `${AUTOBLOG_PROFILE.brand.siteUrl}/blog/${slug}` },
     twitter: {
       card: 'summary_large_image',
-      site: '@CoesaSolar',
       title: article.title,
       description: article.meta_desc ?? undefined,
       images: [article.cover_url ?? `${AUTOBLOG_PROFILE.brand.siteUrl}/og-image.png`],

@@ -3,8 +3,10 @@
 // visível no relatório do Sentinel do dia SEGUINTE — tarde demais pra intervenção manual no
 // mesmo dia útil (foi exatamente a intervenção manual do dono que salvou a publicação de
 // hoje). Fail-open: erro no envio do e-mail NUNCA derruba o pipeline — só fica sem alerta.
+import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
+
 const ALERT_TO = 'testroquette@gmail.com';
-const ALERT_FROM = 'COESA Energia Blog <alertas@coesaenergia.com.br>';
+const ALERT_FROM = `${AUTOBLOG_PROFILE.brand.orgName} Blog <alertas@coesaenergia.com.br>`;
 
 export interface FailureAlertInput {
   keyword: string | undefined;

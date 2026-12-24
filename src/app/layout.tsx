@@ -21,7 +21,6 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    site: "@CoesaSolar",
     title: `${AUTOBLOG_PROFILE.brand.orgName} - Energia Solar por Assinatura`,
     description: publicDescription,
     images: ["https://coesaenergia.com.br/og-image.png"],
