@@ -990,4 +990,38 @@ describe('achados do laudo da v9 (TEC-11)', () => {
     expect(findBillingClaims(frase)).toEqual([]);
     expect(qualifyBillingClaims(frase)).toBe(frase);
   });
+
+  const negacaoSolta = [
+    'Você não vai pagar nada a mais: a cobrança da COESA vem junto na conta da Cemig.',
+    'A cobrança da COESA vem na fatura da Cemig, então você não vai se preocupar com isso.',
+    'A mensalidade da COESA vem incluída na conta de luz e não consta outro boleto.',
+    'O boleto da COESA, que não vira surpresa, vem junto na fatura da CEMIG.',
+    'A parte da COESA: a cobrança da COESA vem na conta da CEMIG.',
+  ];
+  it.each(negacaoSolta)('negação solta na frase não libera a cobrança embutida: %s', frase => {
+    expect(findBillingClaims(frase).length).toBe(1);
+    expect(findGuardError(repairGuardedText(`Texto.\n\n${frase}\n\nFim.`, { contract: true }))).toBeUndefined();
+  });
+
+  const aParteQue = [
+    'O valor da COESA vem embutido na fatura da Cemig, a parte que você já conhece.',
+    'A mensalidade da COESA vem incluída na conta de luz, a parte mais simples do processo.',
+  ];
+  it.each(aParteQue)('«a parte que/mais/da» não é cobrança separada: %s', frase => {
+    expect(findBillingClaims(frase).length).toBe(1);
+  });
+
+  const aParteAdverbio = ['O boleto da COESA vem à parte, não na conta da Cemig.', 'Você recebe o boleto da COESA à parte.'];
+  it.each(aParteAdverbio)('«à parte» como advérbio segue livre: %s', frase => {
+    expect(findBillingClaims(frase)).toEqual([]);
+  });
+
+  const terceiroAumento = ['Com o reajuste, você paga 20% a mais e a economia some.', 'Você tem 20% de imposto na conta, e o desconto incide só sobre a energia.'];
+  it.each(terceiroAumento)('aumento de terceiro não ganha «até»: %s', frase => {
+    expect(qualifyFixedDiscount(frase)).toBe(frase);
+  });
+
+  it('«você tem 20% de desconto na tarifa» ainda ganha «até»', () => {
+    expect(qualifyFixedDiscount('Você tem 20% de desconto na tarifa.')).toMatch(/até 20%/);
+  });
 });
