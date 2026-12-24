@@ -1003,6 +1003,21 @@ describe('achados do laudo da v9 (TEC-11)', () => {
     expect(findGuardError(repairGuardedText(`Texto.\n\n${frase}\n\nFim.`, { contract: true }))).toBeUndefined();
   });
 
+  it('afirmação seguida de oração negada com «conta de luz» segue barrada', () => {
+    const frase = 'A cobrança da COESA vem junto na fatura da Cemig, que não vai mudar de conta de luz.';
+    expect(findBillingClaims(frase).length).toBe(1);
+    expect(findGuardError(repairGuardedText(`Texto.\n\n${frase}\n\nFim.`, { contract: true }))).toBeUndefined();
+  });
+
+  it.each([
+    'A cobrança da COESA não vem junto na fatura da CEMIG, conforme a proposta de cada cliente.',
+    'O pagamento à COESA não vem na conta da Cemig: você recebe o boleto da COESA à parte.',
+    'A cobrança da COESA não vem na conta de luz da Cemig.',
+    'O boleto da COESA vem à parte, não na conta da Cemig.',
+  ])('negação da cobrança embutida segue livre: %s', frase => {
+    expect(findBillingClaims(frase)).toEqual([]);
+  });
+
   const aParteQue = [
     'O valor da COESA vem embutido na fatura da Cemig, a parte que você já conhece.',
     'A mensalidade da COESA vem incluída na conta de luz, a parte mais simples do processo.',
