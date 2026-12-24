@@ -14,9 +14,9 @@ export function buildHomeJsonLd() {
       {
         '@type': 'Organization',
         '@id': ORGANIZATION_ID,
-        name: AUTOBLOG_PROFILE.brand.orgName,
+        name: COESA_COMPANY.name,
         legalName: COESA_COMPANY.legalName,
-        alternateName: [COESA_COMPANY.name],
+        alternateName: [AUTOBLOG_PROFILE.brand.name, 'Coesa Energia'],
         taxID: COESA_COMPANY.cnpj,
         foundingDate: COESA_COMPANY.foundingYear,
         url: SITE_URL,

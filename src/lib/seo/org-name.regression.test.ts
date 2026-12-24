@@ -5,11 +5,11 @@ import { buildArticleSchema } from "@/lib/blog/schema"
 import { GET } from "@/app/llms.txt/route"
 
 describe("nome da organização no JSON-LD e no llms.txt", () => {
-  it("home: Organization e WebSite usam COESA Energia e Coesa Solar não aparece", () => {
+  it("home: WebSite.name vira COESA Energia; Organization.name e alternateName seguem como estavam", () => {
     const g = buildHomeJsonLd()["@graph"] as Array<Record<string, unknown>>
-    expect(g[0].name).toBe("COESA Energia")
     expect(g.find(n => n["@type"] === "WebSite")?.name).toBe("COESA Energia")
-    expect(JSON.stringify(g)).not.toMatch(/Coesa Solar/i)
+    expect(g[0].name).toBe("COESA Energia Inteligente")
+    expect(g[0].alternateName).toEqual(["Coesa Solar", "Coesa Energia"])
   })
   it("artigo: author e publisher usam COESA Energia", () => {
     const s = buildArticleSchema({ slug: "x", title: "T", meta_desc: "d", cover_url: null, published_at: "2026-12-01T12:00:00Z" } as never, AUTOBLOG_PROFILE.brand)
