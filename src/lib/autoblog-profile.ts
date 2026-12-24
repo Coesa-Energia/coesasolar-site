@@ -6,7 +6,8 @@ export const AUTOBLOG_PROFILE = {
     logoUrl: 'https://coesaenergia.com.br/favicon.png',
   },
   blog: {
-    title: 'Blog | Coesa Solar',
+    title: 'Blog | COESA Energia',
+    titleSuffix: 'COESA Energia',
     description: 'Conteúdo prático sobre energia solar por assinatura: como funciona, quanto economiza e como escolher sem investimento inicial.',
     heading: 'Energia solar sem dor de cabeça',
     intro: 'Guias, comparativos e explicações para quem quer economizar na conta de luz sem obras, sem instalação e sem investimento.',

@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!article) return {};
   return {
     // page_title (SEO) pode divergir do H1 (editorial) — guias Neil/RD
-    title: `${article.page_title ?? article.title} | ${AUTOBLOG_PROFILE.brand.name}`,
+    title: `${article.page_title ?? article.title} | ${AUTOBLOG_PROFILE.blog.titleSuffix}`,
     description: article.meta_desc ?? undefined,
     alternates: { canonical: `${AUTOBLOG_PROFILE.brand.siteUrl}/blog/${slug}` },
     twitter: {
