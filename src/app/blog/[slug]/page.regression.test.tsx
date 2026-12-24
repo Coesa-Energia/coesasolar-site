@@ -21,7 +21,8 @@ import ArticlePage from "./page"
 describe("REGRESSÃO: assinatura e data do post", () => {
   it("assina como Equipe COESA Energia Inteligente e data no fuso de São Paulo", async () => {
     const html = renderToString(await ArticlePage({ params: Promise.resolve({ slug: "x" }) }))
-    expect(html).toContain("Equipe COESA Energia Inteligente")
+    expect(html).toContain("Equipe COESA Energia")
+    expect(html).not.toContain("Energia Inteligente")
     expect(html).toContain("30 de setembro de 2026")
   })
 })

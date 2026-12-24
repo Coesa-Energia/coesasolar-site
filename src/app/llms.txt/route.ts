@@ -12,7 +12,7 @@ export async function GET() {
     .map(c => `- [${c.label}](${brand.siteUrl}/categoria/${c.slug}): artigos da categoria ${c.label}`)
     .join('\n');
 
-  const text = `# ${brand.name}
+  const text = `# ${brand.orgName}
 
 > ${editorial.businessDescription}
 ${editorial.audience ? `>\n> Público: ${editorial.audience}` : ''}

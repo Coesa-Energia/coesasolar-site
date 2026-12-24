@@ -80,7 +80,7 @@ describe("REGRESSÃO: home renderizada no servidor", () => {
     const script = el.props.children.find(c => c.type === "script")!
     const graph = JSON.parse(script.props.dangerouslySetInnerHTML.__html)["@graph"]
     expect(graph.map((n: { "@type": string }) => n["@type"])).toEqual(["Organization", "WebSite", "Service"])
-    expect(graph[0].name).toBe("COESA Energia Inteligente")
+    expect(graph[0].name).toBe("COESA Energia")
   })
 
   it("JSON-LD não carrega placeholders de useConfiguracoes (CNPJ/endereço/telefone fictícios)", async () => {

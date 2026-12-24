@@ -5,6 +5,7 @@ import { ORGANIZATION_ID } from '@/lib/seo/home-jsonld';
 
 export interface BrandRef {
   name: string;
+  orgName?: string;
   siteUrl: string;
   logoUrl: string;
 }
@@ -51,6 +52,7 @@ function stripMarkdown(s: string): string {
 
 export function buildArticleSchema(article: Article, brand: BrandRef): ArticleSchema {
   const published = new Date(article.published_at).toISOString();
+  const orgName = brand.orgName ?? brand.name;
   return {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
@@ -60,11 +62,11 @@ export function buildArticleSchema(article: Article, brand: BrandRef): ArticleSc
     datePublished: published,
     dateModified: published,
     // @id liga autor/publisher à Organization declarada na home (entidade única).
-    author: { '@type': 'Organization', '@id': ORGANIZATION_ID, name: brand.name, url: brand.siteUrl },
+    author: { '@type': 'Organization', '@id': ORGANIZATION_ID, name: orgName, url: brand.siteUrl },
     publisher: {
       '@type': 'Organization',
       '@id': ORGANIZATION_ID,
-      name: brand.name,
+      name: orgName,
       url: brand.siteUrl,
       logo: { '@type': 'ImageObject', url: brand.logoUrl },
     },

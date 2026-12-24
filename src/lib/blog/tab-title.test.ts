@@ -13,6 +13,10 @@ describe("tabTitle", () => {
     expect(tabTitle("Energia solar para restaurante | Coesa | Coesa Solar", "COESA Energia")).toBe("Energia solar para restaurante | COESA Energia")
     expect(tabTitle("Guia | COESA", "COESA Energia")).toBe("Guia | COESA Energia")
   })
+  it("tira também «| COESA Energia Inteligente» do fim", () => {
+    expect(tabTitle("Guia | COESA Energia Inteligente", "COESA Energia")).toBe("Guia | COESA Energia")
+    expect(tabTitle("Guia | Coesa Solar | COESA Energia Inteligente", "COESA Energia")).toBe("Guia | COESA Energia")
+  })
   it("mantém barra no meio do título", () => {
     expect(tabTitle("Solar | economia", "COESA Energia")).toBe("Solar | economia | COESA Energia")
   })

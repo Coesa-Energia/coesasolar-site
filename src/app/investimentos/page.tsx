@@ -3,6 +3,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowUpRight, ChevronRight } from "lucide-react"
 import coesaLogo from "@/assets/logos/coesa-black.png"
+import { AUTOBLOG_PROFILE } from "@/lib/autoblog-profile"
 import { ORGANIZATION_ID } from "@/lib/seo/home-jsonld"
 
 const SITE_URL = "https://coesaenergia.com.br"
@@ -77,11 +78,11 @@ const structuredData = {
   // image é obrigatório para rich result de NewsArticle (auditoria SEO 02/10/2026);
   // @id liga autor/publisher à Organization da home.
   image: [`${SITE_URL}/og-image.png`],
-  author: { "@type": "Organization", "@id": ORGANIZATION_ID, name: "Coesa Energia" },
+  author: { "@type": "Organization", "@id": ORGANIZATION_ID, name: AUTOBLOG_PROFILE.brand.orgName },
   publisher: {
     "@type": "Organization",
     "@id": ORGANIZATION_ID,
-    name: "Coesa Energia",
+    name: AUTOBLOG_PROFILE.brand.orgName,
     url: SITE_URL,
     taxID: "60.937.217/0001-54",
     logo: { "@type": "ImageObject", url: `${SITE_URL}/favicon.png` },
