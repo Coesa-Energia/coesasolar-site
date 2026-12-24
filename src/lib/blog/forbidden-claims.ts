@@ -333,7 +333,8 @@ const BILLING_CONDITIONAL = /\bse (?:a |sua |a sua )?(?:sua )?proposta\b/;
 
 function billingHit(plain: string): boolean {
   if (BILLING_STOP.test(plain) || BILLING_GONE.test(plain) || BILLING_NO_CEMIG.test(plain) || BILLING_WORRY.test(plain)) return true;
-  if ((BILLING_EMBED.test(plain) || BILLING_MENSALIDADE.test(plain)) && !BILLING_SEPARATE.test(plain) && !BILLING_NEG_EMBED.test(plain) && !BILLING_CONDITIONAL.test(plain)) return true;
+  const withoutNegation = plain.replace(new RegExp(BILLING_NEG_EMBED, 'g'), ' ');
+  if ((BILLING_EMBED.test(withoutNegation) || BILLING_MENSALIDADE.test(withoutNegation)) && !BILLING_SEPARATE.test(plain) && !BILLING_CONDITIONAL.test(plain)) return true;
   return BILLING_SINGLE.test(plain) && !BILLING_CONDITIONAL.test(plain);
 }
 
