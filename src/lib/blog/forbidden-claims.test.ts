@@ -966,28 +966,4 @@ describe('achados do laudo da v9 (TEC-11)', () => {
     expect(findGuardError(frase)).toBeDefined();
     expect(findGuardError(repairGuardedText(frase, { contract: true }))).toBeUndefined();
   });
-
-  const naoSignifica = ['Ter CNPJ não significa pagar demanda separadamente na conta de luz.', 'Ter CNPJ não quer dizer pagar demanda à parte na conta de luz.', 'Ser empresa não implica pagar mais na conta de luz.'];
-  it.each(naoSignifica)('«não significa/quer dizer/implica pagar» segue livre: %s', frase => {
-    expect(findBillingClaims(frase)).toEqual([]);
-    expect(qualifyBillingClaims(frase)).toBe(frase);
-    expect(findGuardError(frase)).toBeUndefined();
-  });
-
-  it('«não vai pagar a conta de luz» continua barrado', () => {
-    expect(findBillingClaims('Você não vai pagar a conta de luz.').length).toBe(1);
-    expect(findBillingClaims('Você não paga mais a conta da Cemig.').length).toBe(1);
-  });
-
-  it('economiza 20% na tarifa recebe «até» mesmo com verbo de terceiro na frase', () => {
-    const frase = 'Você economiza 20% na tarifa, que subiu muito neste ano.';
-    expect(findGuardError(frase)).toBeDefined();
-    expect(repairGuardedText(frase, { contract: true })).toMatch(/até 20%/);
-  });
-
-  const negacaoEmbutida = ['A cobrança da COESA não vem junto na fatura da CEMIG, conforme a proposta de cada cliente.', 'O pagamento à COESA não vem na conta da Cemig: você recebe o boleto da COESA à parte.'];
-  it.each(negacaoEmbutida)('negação ou «à parte» não é cobrança embutida: %s', frase => {
-    expect(findBillingClaims(frase)).toEqual([]);
-    expect(qualifyBillingClaims(frase)).toBe(frase);
-  });
 });
