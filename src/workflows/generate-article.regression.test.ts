@@ -174,29 +174,42 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     insertArticle.mockResolvedValue('slug-ok');
   });
 
-  it.each(['title', 'page_title', 'meta_desc', 'cover_alt'])('bloqueia promessa em %s', async field => {
+  it.each([
+    ['title', { title: 'Kw' }],
+    ['page_title', { page_title: 'T' }],
+    ['meta_desc', { meta_desc: 'Entenda como funciona a energia solar por assinatura da Coesa Solar e faça sua simulação.' }],
+    ['cover_alt', { cover_alt: 'Painéis solares de uma usina da Coesa Solar' }],
+  ])('troca a promessa em %s por um valor seguro e publica', async (field, esperado) => {
     const article = { ...ARTICLE_STUB, [field]: 'SEM FIDELIDADE' };
     await expect(qualityGateAndPublishStep('kw', article, 'conteúdo', null, [], null, null))
-      .resolves.toEqual({ error: 'forbidden_contract_claim:sem fidelidade' });
-    expect(insertArticle).not.toHaveBeenCalled();
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining(esperado));
   });
 
-  it('bloqueia o slug com promessa antes do gate', async () => {
+  it('troca o slug com promessa pelo slug do título e publica', async () => {
     const article = { ...ARTICLE_STUB, slug: 'energia-solar-sem-multa' };
     await expect(qualityGateAndPublishStep('kw', article, 'conteúdo', null, [], null, null))
-      .resolves.toEqual({ error: 'forbidden_contract_claim:sem multa' });
-    expect(runQualityGateLoop).not.toHaveBeenCalled();
-    expect(insertArticle).not.toHaveBeenCalled();
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ slug: 't' }));
   });
 
-  it.each(['slug', 'title', 'page_title', 'meta_desc'])('revalida %s após o gate', async field => {
+  it('título com prazo de contrato usa a palavra-chave limpa; palavra-chave suja usa o título seguro', async () => {
+    const article = { ...ARTICLE_STUB, title: 'Contrato de 24 meses: vale a pena?' };
+    await qualityGateAndPublishStep('economia na conta de luz', article, 'conteúdo', null, [], null, null);
+    expect(insertArticle).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Economia na conta de luz' }));
+    await qualityGateAndPublishStep('energia com multa', article, 'conteúdo', null, [], null, null);
+    expect(insertArticle).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Energia solar por assinatura: como funciona' }));
+  });
+
+  it.each(['slug', 'title', 'page_title', 'meta_desc'])('limpa %s com promessa que aparece só depois do gate', async field => {
     runQualityGateLoop.mockResolvedValueOnce({
       content: { article: { ...ARTICLE_STUB, [field]: 'cancele-a-qualquer-momento' }, content: 'conteúdo' },
       judged: { skipped: true },
     });
     await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
-      .resolves.toEqual({ error: 'forbidden_contract_claim:cancele a qualquer momento' });
-    expect(insertArticle).not.toHaveBeenCalled();
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    const gravado = insertArticle.mock.calls[0]![0] as Record<string, string>;
+    expect(gravado[field]).not.toMatch(/cancele/i);
   });
 
   describe.each(['slug', 'title', 'page_title', 'meta_desc'])('travas editoriais em %s', field => {
@@ -223,9 +236,8 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     ['TODO: conferir fonte', 'internal_note:todo'],
     ['Bifásica | 50 kWh', 'unqualified_biphasic_50_kwh'],
     ['![Selo de qualidade](/foto.webp)', 'forbidden_image_claim:selo'],
-    ['20% de desconto', 'fixed_discount_claim:20% de desconto'],
     ['Desconto de até 25% na energia', 'fixed_discount_claim:desconto de 20%'],
-    ['de 15% a 20% de desconto', 'fixed_discount_claim:20% de desconto'],
+    ['de 15% a 20% de desconto', 'fixed_discount_claim:20% sem até'],
   ])('bloqueia conteúdo final com %s', async (content, error) => {
     runQualityGateLoop.mockResolvedValueOnce({
       content: { article: ARTICLE_STUB, content },
@@ -234,6 +246,16 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
       .resolves.toEqual({ error });
     expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it('conserta «20% de desconto» para «até 20%» e publica', async () => {
+    runQualityGateLoop.mockResolvedValueOnce({
+      content: { article: ARTICLE_STUB, content: '20% de desconto' },
+      judged: { skipped: true },
+    });
+    await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining('até 20% de desconto') }));
   });
 
   it('bloqueia certificação no alt da capa', async () => {
@@ -251,7 +273,7 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content, meta_desc: article.meta_desc }));
   });
 
-  it('regenera só a seção com promessa em tabela e bloqueia a publicação se a promessa persistir', async () => {
+  it('regenera só a seção com promessa em tabela e, se a promessa persistir, troca a célula e publica', async () => {
     const { assembleArticleMarkdown: assemble } =
       await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
     assembleArticleMarkdown.mockImplementation(assemble);
@@ -261,7 +283,7 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
     try {
       await expect(qualityGateAndPublishStep('kw', article, content, null, [], null, null))
-        .resolves.toEqual({ error: 'forbidden_contract_claim:cancele quando quiser' });
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
     } finally {
       assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
     }
@@ -269,17 +291,60 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     expect(regenerateSectionsWithFeedback).toHaveBeenCalledWith('kw', article.structure, bodies, [
       expect.objectContaining({
         severity: 'P0', section: 'Seção 2',
-        fix_instruction: expect.stringContaining('Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.'),
+        fix_instruction: expect.stringContaining('As condições do plano são apresentadas na proposta, antes da assinatura.'),
       }),
     ]);
-    expect(insertArticle).not.toHaveBeenCalled();
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('| Consulte a proposta | Consulte a proposta |'),
+    }));
   });
 
-  it('troca a promessa no corpo pelo termo contratual aprovado sem nova chamada ao modelo', async () => {
+  it('frase do artigo da igreja: regenera a seção uma vez e, se repetir, a frase sai e entra a permitida', async () => {
     const { assembleArticleMarkdown: assemble } =
       await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
     assembleArticleMarkdown.mockImplementation(assemble);
-    const bodies = ['Seção válida', 'Energia por assinatura. Nosso plano é sem multa.'];
+    const errada = 'Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.';
+    const bodies = ['Seção válida.', `A igreja pode assinar. ${errada} Veja a simulação.`];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledTimes(1);
+    const gravado = (insertArticle.mock.calls[0]![0] as { content: string }).content;
+    expect(gravado).toContain('A igreja pode assinar. As condições do plano são apresentadas na proposta, antes da assinatura. Veja a simulação.');
+    expect(gravado).not.toMatch(/fidelidade|multa|saída antecipada/i);
+  });
+
+  it('instrução de redação vazada: regenera a seção uma vez e, se repetir, o parágrafo sai junto com o título', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const vazada = 'Analise viabilidade econômica atual com tarifas em alta. Fale sobre o futuro da modalidade. Feche com CTA explícito.';
+    const bodies = ['Seção válida, com texto de verdade para o leitor entender como funciona a energia solar por assinatura.', vazada];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledTimes(1);
+    const gravado = (insertArticle.mock.calls[0]![0] as { content: string }).content;
+    expect(gravado).toContain('## Seção 1');
+    expect(gravado).not.toContain('## Seção 2');
+    expect(gravado).not.toMatch(/Analise viabilidade|Feche com CTA/);
+  });
+
+  it('texto normal com «descreva» e «analise» falando com o leitor não é barrado nem regenerado', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Analise sua conta de luz antes de contratar e descreva seu consumo no simulador para ver a economia.', 'Seção válida.'];
     const content = assemble(ARTICLE_STUB.structure, bodies);
     try {
       await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
@@ -288,10 +353,43 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
       assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
     }
     expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
-    expect(regenerateWithFeedback).not.toHaveBeenCalled();
-    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining('Energia por assinatura. Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.'),
-    }));
+    const gravado = (insertArticle.mock.calls[0]![0] as { content: string }).content;
+    expect(gravado).toContain('Analise sua conta de luz antes de contratar');
+  });
+
+  it('se a regeneração única limpar a seção, usa o texto novo sem a frase permitida', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['Seção válida.', 'Nosso plano tem renovação automática.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    regenerateSectionsWithFeedback.mockResolvedValueOnce(['Seção válida.', 'Texto revisado e limpo.']);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).toHaveBeenCalledTimes(1);
+    const gravado = (insertArticle.mock.calls[0]![0] as { content: string }).content;
+    expect(gravado).toContain('Texto revisado e limpo.');
+    expect(gravado).not.toContain('As condições do plano');
+  });
+
+  it('artigo limpo passa sem regeneração e sem a frase permitida', async () => {
+    const { assembleArticleMarkdown: assemble } =
+      await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
+    const bodies = ['A energia solar por assinatura reduz a conta de luz.', 'O desconto é de até 20% sobre a energia compensada, conforme a proposta. Faça sua simulação.'];
+    const content = assemble(ARTICLE_STUB.structure, bodies);
+    try {
+      await expect(qualityGateAndPublishStep('kw', { ...ARTICLE_STUB, bodies, content }, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
+    expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content }));
   });
 
   it('qualifica bifásica com 50 kWh sem nova chamada ao modelo e publica', async () => {
@@ -406,8 +504,6 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
   });
 
   describe.each([
-    ['forbidden_contract_claim', '| Plano | Sem fidelidade |', 'forbidden_contract_claim:sem fidelidade', 'Os planos com desconto têm fidelidade de 12 a 36 meses'],
-    ['forbidden_contract_claim (corpo)', 'Plano sem fidelidade.', undefined, 'Os planos com desconto têm fidelidade de 12 a 36 meses e multa em caso de saída antecipada.'],
     ['internal_note', 'Texto pronto. Nota interna: revisar valores.', 'internal_note:nota interna', 'nunca deixe nota interna'],
     ['internal_note:todo', 'TODO: conferir fonte da tarifa.', 'internal_note:todo', 'nunca deixe nota interna'],
     ['unqualified_biphasic_50_kwh', 'A ligação bifásica cobra 50 kWh.', undefined, 'bifásica a 3 condutores cobra 50 kWh'],
@@ -415,6 +511,7 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     ['forbidden_image_claim', '![Painel](/p.webp)\n_Selo de qualidade da usina_', 'forbidden_image_claim:selo', 'nunca cite selo'],
     ['fixed_discount_claim', 'Assinantes têm desconto de 20% na energia compensada.', undefined, 'desconto de até 20% na energia compensada'],
     ['fixed_discount_claim (ambíguo)', 'Assinantes têm desconto de **20%** na energia.', 'fixed_discount_claim:desconto de 20%', 'desconto de até 20% sobre a energia compensada'],
+    ['forbidden_sales_cta', 'Simule sua economia grátis.', 'forbidden_sales_cta:gratis', 'Faça sua simulação'],
   ] as Array<[string, string, string | undefined, string]>)('trava %s', (_name, body, blockedError, expected) => {
     const run = async (regenerated: string) => {
       const { assembleArticleMarkdown: assemble } =
@@ -455,6 +552,14 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     }
   });
 
+  it('aceita um rascunho sintético com as chamadas aprovadas', async () => {
+    const content = '## Sua conta\n\nVeja como funciona.\n\n> **[Faça sua simulação](https://coesaenergia.com.br/)**\n\n## Próximo passo\n\n[Simular economia](https://coesaenergia.com.br/).';
+    runQualityGateLoop.mockResolvedValueOnce({ content: { article: ARTICLE_STUB, content }, judged: { skipped: true } });
+    await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, content, null, [], null, null))
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content }));
+  });
+
   it('soma todas as travas em no máximo uma regeneração extra', async () => {
     const { assembleArticleMarkdown: assemble } =
       await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
@@ -477,23 +582,29 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
 
   const claim = 'sem multa';
   it.each([
-    ['H2', { sections: [{ ...ARTICLE_STUB.structure.sections[0]!, h2: claim }] }],
-    ['bullet', { summary_bullets: [claim] }],
-    ['pergunta do FAQ', { faq: [{ question: claim, answer: 'Consulte o contrato.' }] }],
-    ['resposta do FAQ', { faq: [{ question: 'Quais são as condições?', answer: claim }] }],
-  ] satisfies Array<[string, Partial<typeof ARTICLE_STUB.structure>]>)('bloqueia promessa em %s sem reparar a estrutura', async (_field, fields) => {
+    ['H2', { sections: [{ ...ARTICLE_STUB.structure.sections[0]!, h2: claim }] }, '## Condições do plano'],
+    ['bullet', { summary_bullets: [claim] }, '- As condições do plano são apresentadas na proposta, antes da assinatura.'],
+    ['pergunta do FAQ', { faq: [{ question: claim, answer: 'Consulte o contrato.' }] }, '### Onde vejo as condições do plano?'],
+    ['resposta do FAQ', { faq: [{ question: 'Quais são as condições?', answer: claim }] }, '### Quais são as condições?\n\nAs condições do plano são apresentadas na proposta, antes da assinatura.'],
+  ] satisfies Array<[string, Partial<typeof ARTICLE_STUB.structure>, string]>)('troca a promessa em %s pela frase permitida e publica', async (_field, fields, esperado) => {
     const { assembleArticleMarkdown: assemble } =
       await vi.importActual<typeof import('@/lib/blog/deepseek')>('@/lib/blog/deepseek');
+    assembleArticleMarkdown.mockImplementation(assemble);
     const structure = { ...ARTICLE_STUB.structure, ...fields };
     const bodies = ['Corpo válido da primeira seção.', 'Corpo válido da segunda seção.'];
     const content = assemble(structure, bodies);
     const article = { ...ARTICLE_STUB, structure, bodies, content };
 
-    await expect(qualityGateAndPublishStep('kw', article, content, null, [], null, null))
-      .resolves.toEqual({ error: 'forbidden_contract_claim:sem multa' });
+    try {
+      await expect(qualityGateAndPublishStep('kw', article, content, null, [], null, null))
+        .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    } finally {
+      assembleArticleMarkdown.mockImplementation(() => 'conteúdo regenerado');
+    }
     expect(regenerateSectionsWithFeedback).not.toHaveBeenCalled();
-    expect(regenerateWithFeedback).not.toHaveBeenCalled();
-    expect(insertArticle).not.toHaveBeenCalled();
+    const gravado = (insertArticle.mock.calls[0]![0] as { content: string }).content;
+    expect(gravado).toContain(esperado);
+    expect(gravado).not.toMatch(/sem multa/i);
   });
 });
 
