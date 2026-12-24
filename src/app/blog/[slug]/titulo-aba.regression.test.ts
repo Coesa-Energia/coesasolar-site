@@ -5,6 +5,13 @@ vi.mock("@/lib/blog/supabase-blog", () => ({
   getAllArticles: async () => [],
 }))
 
+vi.mock("@/components/blog/Comments", () => ({ default: () => null }))
+vi.mock("@/components/blog/CommentForm", () => ({ default: () => null }))
+vi.mock("@/components/blog/ArticleMetrics", () => ({ default: () => null }))
+vi.mock("@/components/blog/LeadForm", () => ({ default: () => null }))
+vi.mock("@/components/blog/EndCta", () => ({ default: () => null }))
+vi.mock("@/components/blog/BlogPagination", () => ({ default: () => null }))
+
 import { generateMetadata } from "./page"
 import { metadata as blogMetadata } from "../page"
 
