@@ -610,10 +610,9 @@ export default function SolicitarPropostaDefinitiva() {
 
     // Save PJ company data to database
     try {
-      const { data: insertedData, error } = await supabase
-        .from('dados_empresa_pj')
-        .insert({
-          proposta_id: id,
+      const { data: insertedId, error } = await supabase.rpc('salvar_dados_pj', {
+        p_proposta: id,
+        p_dados: {
           razao_social: data.empresa.razao_social || 'Não informada',
           cnpj: data.empresa.cnpj || '',
           nire: data.empresa.nire,
@@ -642,16 +641,15 @@ export default function SolicitarPropostaDefinitiva() {
           admin_uf: data.empresa.admin_uf,
           admin_cep: data.empresa.admin_cep,
           contrato_social_url: data.documentUrls.contratoSocial
-        })
-        .select('id')
-        .single();
+        },
+      });
 
       if (error) {
         console.error('Error saving PJ data:', error);
         toast.error('Erro ao salvar dados da empresa. Tente novamente.');
-      } else if (insertedData) {
-        setDadosEmpresaPjId(insertedData.id);
-        console.log('PJ data saved with ID:', insertedData.id);
+      } else if (insertedId) {
+        setDadosEmpresaPjId(insertedId as string);
+        console.log('PJ data saved with ID:', insertedId);
       }
     } catch (err) {
       console.error('Error saving PJ data:', err);
@@ -765,10 +763,12 @@ export default function SolicitarPropostaDefinitiva() {
 
       // 2. Update proposta_assinante with dados_pj_id if PJ
       if (tipoPessoa === 'PJ' && dadosEmpresaPjId) {
-        await supabase
-          .from('propostas_assinantes')
-          .update({ dados_pj_id: dadosEmpresaPjId })
-          .eq('id', propostaInicial.id);
+        const { error: vinculoError } = await supabase.rpc('vincular_dados_pj', {
+          p_proposta: propostaInicial.id,
+          p_dados_pj: dadosEmpresaPjId,
+        });
+        // Antes o UPDATE ignorava o erro e o pedido já estava gravado: só registra, sem mudar o fluxo.
+        if (vinculoError) console.error('Error linking PJ data:', vinculoError);
       }
 
       // 3. Update Bitrix24 and move lead to definitive proposal stage

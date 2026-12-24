@@ -6288,6 +6288,14 @@ export type Database = {
         Args: { p_instance_id: string; p_phone: string }
         Returns: boolean
       }
+      salvar_dados_pj: {
+        Args: { p_dados: Json; p_proposta: string }
+        Returns: string
+      }
+      vincular_dados_pj: {
+        Args: { p_dados_pj: string; p_proposta: string }
+        Returns: undefined
+      }
       sum_proposal_view_duration: {
         Args: { p_proposal_id: string }
         Returns: number
