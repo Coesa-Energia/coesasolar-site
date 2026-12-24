@@ -1,8 +1,11 @@
 -- Teste de banco (rodar DEPOIS da migração, numa transação que SEMPRE volta; dados fictícios, nada fica gravado).
 -- Esperado: todas as asserções passam e o script termina em ROLLBACK.
 begin;
-insert into public.propostas_assinantes (id, cliente_nome) values ('00000000-0000-4000-8000-0000000000a1', 'TESTE FICTICIO A');
-insert into public.propostas_assinantes (id, cliente_nome) values ('00000000-0000-4000-8000-0000000000b2', 'TESTE FICTICIO B');
+-- user_id é NOT NULL com FK para auth.users: reaproveita um usuário existente (nada é criado em auth.users; o ROLLBACK desfaz as 2 propostas).
+-- Se outra coluna NOT NULL sem default aparecer no erro, acrescente-a aqui (só colunas da tabela, valores fictícios).
+insert into public.propostas_assinantes (id, cliente_nome, user_id) select '00000000-0000-4000-8000-0000000000a1', 'TESTE FICTICIO A', id from auth.users order by created_at limit 1;
+insert into public.propostas_assinantes (id, cliente_nome, user_id) select '00000000-0000-4000-8000-0000000000b2', 'TESTE FICTICIO B', id from auth.users order by created_at limit 1;
+do $$ begin assert (select count(*) from public.propostas_assinantes where id in ('00000000-0000-4000-8000-0000000000a1','00000000-0000-4000-8000-0000000000b2')) = 2, 'sem usuário em auth.users para o user_id das propostas de teste'; end $$;
 do $$
 declare v_id uuid; v_n int; v_ok boolean;
 begin
