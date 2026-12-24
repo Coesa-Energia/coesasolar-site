@@ -11,6 +11,7 @@ import CommentForm from '@/components/blog/CommentForm';
 import ArticleMetrics from '@/components/blog/ArticleMetrics';
 import { buildArticleSchema, buildFaqSchema, buildBreadcrumbSchema, extractFaq } from '@/lib/blog/schema';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
+import { tabTitle } from '@/lib/blog/tab-title';
 
 export const revalidate = 86400; // ISR 24h
 // dynamicParams: true é o default — novos slugs renderizados on-demand sem 404.
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!article) return {};
   return {
     // page_title (SEO) pode divergir do H1 (editorial) — guias Neil/RD
-    title: `${article.page_title ?? article.title} | ${AUTOBLOG_PROFILE.blog.titleSuffix}`,
+    title: tabTitle(article.page_title ?? article.title, AUTOBLOG_PROFILE.blog.titleSuffix),
     description: article.meta_desc ?? undefined,
     alternates: { canonical: `${AUTOBLOG_PROFILE.brand.siteUrl}/blog/${slug}` },
     twitter: {
