@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AUTOBLOG_PROFILE } from '../autoblog-profile';
 import { extractFaq, buildFaqSchema } from './schema';
-import { CONTRACT_CELL, CONTRACT_HEADING, CONTRACT_QUESTION, CONTRACT_TERMS, findContractTerms, findForbiddenArticleContent, findForbiddenClaims, findGuardError, findInstructionLeak, qualifyBiphasic50Kwh, BILLING_TEXT, findBillingClaims, findMoneyClaims, findPaidFloorClaims, qualifyPaidFloor, qualifyBillingClaims, qualifyContractClaims, qualifyFixedDiscount, qualifyMoneyExamples, removerInstrucaoVazada, repairGuardedText } from './forbidden-claims';
+import { CONTRACT_CELL, CONTRACT_HEADING, CONTRACT_QUESTION, CONTRACT_TERMS, findContractTerms, findForbiddenArticleContent, findForbiddenClaims, findGuardError, findInstructionLeak, qualifyBiphasic50Kwh, BILLING_TEXT, findBillingClaims, findMoneyClaims, findPaidFloorClaims, qualifyPaidFloor, qualifyBillingClaims, qualifyBrandName, qualifyContractClaims, qualifyFixedDiscount, qualifyMoneyExamples, removerInstrucaoVazada, repairGuardedText } from './forbidden-claims';
 import { normalizePublicDiscountClaim } from '../public-discount';
 
 describe('gratuidade em chamadas comerciais', () => {
@@ -965,5 +965,105 @@ describe('achados do laudo da v9 (TEC-11)', () => {
   it.each(mes)('«primeiro mês» em outras formas é barrado: %s', frase => {
     expect(findGuardError(frase)).toBeDefined();
     expect(findGuardError(repairGuardedText(frase, { contract: true }))).toBeUndefined();
+  });
+
+  const naoSignifica = ['Ter CNPJ não significa pagar demanda separadamente na conta de luz.', 'Ter CNPJ não quer dizer pagar demanda à parte na conta de luz.', 'Ser empresa não implica pagar mais na conta de luz.'];
+  it.each(naoSignifica)('«não significa/quer dizer/implica pagar» segue livre: %s', frase => {
+    expect(findBillingClaims(frase)).toEqual([]);
+    expect(qualifyBillingClaims(frase)).toBe(frase);
+    expect(findGuardError(frase)).toBeUndefined();
+  });
+
+  it('«não vai pagar a conta de luz» continua barrado', () => {
+    expect(findBillingClaims('Você não vai pagar a conta de luz.').length).toBe(1);
+    expect(findBillingClaims('Você não paga mais a conta da Cemig.').length).toBe(1);
+  });
+
+  it('economiza 20% na tarifa recebe «até» mesmo com verbo de terceiro na frase', () => {
+    const frase = 'Você economiza 20% na tarifa, que subiu muito neste ano.';
+    expect(findGuardError(frase)).toBeDefined();
+    expect(repairGuardedText(frase, { contract: true })).toMatch(/até 20%/);
+  });
+
+  const negacaoEmbutida = ['A cobrança da COESA não vem junto na fatura da CEMIG, conforme a proposta de cada cliente.', 'O pagamento à COESA não vem na conta da Cemig: você recebe o boleto da COESA à parte.'];
+  it.each(negacaoEmbutida)('negação ou «à parte» não é cobrança embutida: %s', frase => {
+    expect(findBillingClaims(frase)).toEqual([]);
+    expect(qualifyBillingClaims(frase)).toBe(frase);
+  });
+
+  const negacaoSolta = [
+    'Você não vai pagar nada a mais: a cobrança da COESA vem junto na conta da Cemig.',
+    'A cobrança da COESA vem na fatura da Cemig, então você não vai se preocupar com isso.',
+    'A mensalidade da COESA vem incluída na conta de luz e não consta outro boleto.',
+    'O boleto da COESA, que não vira surpresa, vem junto na fatura da CEMIG.',
+    'A parte da COESA: a cobrança da COESA vem na conta da CEMIG.',
+  ];
+  it.each(negacaoSolta)('negação solta na frase não libera a cobrança embutida: %s', frase => {
+    expect(findBillingClaims(frase).length).toBe(1);
+    expect(findGuardError(repairGuardedText(`Texto.\n\n${frase}\n\nFim.`, { contract: true }))).toBeUndefined();
+  });
+
+  it('afirmação seguida de oração negada com «conta de luz» segue barrada', () => {
+    const frase = 'A cobrança da COESA vem junto na fatura da Cemig, que não vai mudar de conta de luz.';
+    expect(findBillingClaims(frase).length).toBe(1);
+    expect(findGuardError(repairGuardedText(`Texto.\n\n${frase}\n\nFim.`, { contract: true }))).toBeUndefined();
+  });
+
+  it.each([
+    'A cobrança da COESA não vem junto na fatura da CEMIG, conforme a proposta de cada cliente.',
+    'O pagamento à COESA não vem na conta da Cemig: você recebe o boleto da COESA à parte.',
+    'A cobrança da COESA não vem na conta de luz da Cemig.',
+    'O boleto da COESA vem à parte, não na conta da Cemig.',
+  ])('negação da cobrança embutida segue livre: %s', frase => {
+    expect(findBillingClaims(frase)).toEqual([]);
+  });
+
+  const aParteQue = [
+    'O valor da COESA vem embutido na fatura da Cemig, a parte que você já conhece.',
+    'A mensalidade da COESA vem incluída na conta de luz, a parte mais simples do processo.',
+  ];
+  it.each(aParteQue)('«a parte que/mais/da» não é cobrança separada: %s', frase => {
+    expect(findBillingClaims(frase).length).toBe(1);
+  });
+
+  const aParteAdverbio = ['O boleto da COESA vem à parte, não na conta da Cemig.', 'Você recebe o boleto da COESA à parte.'];
+  it.each(aParteAdverbio)('«à parte» como advérbio segue livre: %s', frase => {
+    expect(findBillingClaims(frase)).toEqual([]);
+  });
+
+  const terceiroAumento = ['Com o reajuste, você paga 20% a mais e a economia some.', 'Você tem 20% de imposto na conta, e o desconto incide só sobre a energia.'];
+  it.each(terceiroAumento)('aumento de terceiro não ganha «até»: %s', frase => {
+    expect(qualifyFixedDiscount(frase)).toBe(frase);
+  });
+
+  it('«você tem 20% de desconto na tarifa» ainda ganha «até»', () => {
+    expect(qualifyFixedDiscount('Você tem 20% de desconto na tarifa.')).toMatch(/até 20%/);
+  });
+});
+
+describe('nome da marca no texto do artigo', () => {
+  it.each([
+    ['Na Coesa Solar, a condição é de até 20%.', 'Na COESA, a condição é de até 20%.'],
+    ['A assinatura da Coesa Solar em Minas Gerais.', 'A assinatura da COESA em Minas Gerais.'],
+    ['### Como funciona a assinatura da Coesa Solar em Minas Gerais', '### Como funciona a assinatura da COESA em Minas Gerais'],
+    ['Veja a [busca de conteúdos da Coesa Solar](https://coesaenergia.com.br/?s=creditos+de+energia).', 'Veja a [busca de conteúdos da COESA](https://coesaenergia.com.br/?s=creditos+de+energia).'],
+    ['- A Coesa Solar oferece desconto de até 20% sobre a energia compensada, conforme a proposta.', '- A COESA oferece desconto de até 20% sobre a energia compensada, conforme a proposta.'],
+    ['coesa solar e Coesa Solar', 'COESA e COESA'],
+  ])('troca o nome em %s', (entrada, saida) => {
+    expect(qualifyBrandName(entrada)).toBe(saida);
+  });
+
+  it.each([
+    'Veja [o guia](https://coesaenergia.com.br/blog/coesa-solar).',
+    'Veja [o guia](https://coesaenergia.com.br/?s=Coesa%20Solar).',
+    'A COESA oferece desconto de até 20%.',
+    'O site coesasolar.com.br está no ar.',
+  ])('preserva %s', (texto) => {
+    expect(qualifyBrandName(texto)).toBe(texto);
+  });
+
+  it('é idempotente', () => {
+    const uma = qualifyBrandName('Na Coesa Solar, o desconto é de até 20%.');
+    expect(qualifyBrandName(uma)).toBe(uma);
   });
 });
