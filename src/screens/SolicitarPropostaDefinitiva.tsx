@@ -610,6 +610,7 @@ export default function SolicitarPropostaDefinitiva() {
 
     // Save PJ company data to database
     try {
+      if (!id) throw new Error('Proposta sem id');
       const { data: insertedId, error } = await supabase.rpc('salvar_dados_pj', {
         p_proposta: id,
         p_dados: {
@@ -767,7 +768,6 @@ export default function SolicitarPropostaDefinitiva() {
           p_proposta: propostaInicial.id,
           p_dados_pj: dadosEmpresaPjId,
         });
-        // Antes o UPDATE ignorava o erro e o pedido já estava gravado: só registra, sem mudar o fluxo.
         if (vinculoError) console.error('Error linking PJ data:', vinculoError);
       }
 
