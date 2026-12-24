@@ -158,7 +158,7 @@ export default async function ArticlePage({ params }: Props) {
                 <>
                   Por{' '}
                   <Link href="/" rel="author" className="underline hover:text-foreground transition-colors">
-                    Equipe COESA Energia Inteligente
+                    Equipe {AUTOBLOG_PROFILE.brand.orgName}
                   </Link>{' '}
                   ·{' '}
                 </>
