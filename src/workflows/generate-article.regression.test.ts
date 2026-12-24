@@ -236,9 +236,8 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     ['TODO: conferir fonte', 'internal_note:todo'],
     ['Bifásica | 50 kWh', 'unqualified_biphasic_50_kwh'],
     ['![Selo de qualidade](/foto.webp)', 'forbidden_image_claim:selo'],
-    ['20% de desconto', 'fixed_discount_claim:20% de desconto'],
     ['Desconto de até 25% na energia', 'fixed_discount_claim:desconto de 20%'],
-    ['de 15% a 20% de desconto', 'fixed_discount_claim:20% de desconto'],
+    ['de 15% a 20% de desconto', 'fixed_discount_claim:20% sem até'],
   ])('bloqueia conteúdo final com %s', async (content, error) => {
     runQualityGateLoop.mockResolvedValueOnce({
       content: { article: ARTICLE_STUB, content },
@@ -247,6 +246,16 @@ describe('qualityGateAndPublishStep — promessas contratuais', () => {
     await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
       .resolves.toEqual({ error });
     expect(insertArticle).not.toHaveBeenCalled();
+  });
+
+  it('conserta «20% de desconto» para «até 20%» e publica', async () => {
+    runQualityGateLoop.mockResolvedValueOnce({
+      content: { article: ARTICLE_STUB, content: '20% de desconto' },
+      judged: { skipped: true },
+    });
+    await expect(qualityGateAndPublishStep('kw', ARTICLE_STUB, 'conteúdo', null, [], null, null))
+      .resolves.toEqual({ slug: 'slug-ok', warnings: [] });
+    expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining('até 20% de desconto') }));
   });
 
   it('bloqueia certificação no alt da capa', async () => {
