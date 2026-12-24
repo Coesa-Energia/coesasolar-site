@@ -43,6 +43,7 @@ import {
   findGuardError,
   qualifyContractClaims,
   qualifyBillingClaims,
+  qualifyBrandName,
   qualifyFixedDiscount,
   qualifyMoneyExamples,
   qualifyPaidFloor,
@@ -58,9 +59,9 @@ import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 export type GenerateArticleResult = { slug: string | null; warnings?: string[]; error?: string };
 
 const SAFE_TITLE = 'Energia solar por assinatura: como funciona';
-const SAFE_META_DESC = 'Entenda como funciona a energia solar por assinatura da Coesa Solar e faça sua simulação.';
-const SAFE_COVER_ALT = 'Painéis solares de uma usina da Coesa Solar';
-const SAFE_BULLET = 'Faça sua simulação para ver a proposta da Coesa Solar.';
+const SAFE_META_DESC = 'Entenda como funciona a energia solar por assinatura da COESA e faça sua simulação.';
+const SAFE_COVER_ALT = 'Painéis solares de uma usina da COESA';
+const SAFE_BULLET = 'Faça sua simulação para ver a proposta da COESA.';
 
 const hasContractTerm = (value: string | null | undefined): boolean =>
   typeof value === 'string' && findContractTerms(normalizePublicDiscountClaim(value)).length > 0;
@@ -335,7 +336,7 @@ export async function qualityGateAndPublishStep(
   if (findInstructionLeak(finalContent.content).length > 0) {
     finalContent = { ...finalContent, content: removerInstrucaoVazada(finalContent.content) };
   }
-  finalContent = { ...finalContent, content: qualifyMoneyExamples(qualifyPaidFloor(qualifyBillingClaims(qualifyFixedDiscount(finalContent.content)))) };
+  finalContent = { ...finalContent, content: qualifyBrandName(qualifyMoneyExamples(qualifyPaidFloor(qualifyBillingClaims(qualifyFixedDiscount(finalContent.content))))) };
 
   if (findContractTerms(finalContent.content).length > 0) {
     finalContent = { ...finalContent, content: qualifyContractClaims(finalContent.content) };
@@ -343,7 +344,14 @@ export async function qualityGateAndPublishStep(
   const [remainingClaim] = findContractTerms(finalContent.content);
   if (remainingClaim) return { error: `forbidden_contract_claim:${remainingClaim}` };
 
-  const finalArticle = cleanContractMetadata(finalContent.article, keyword);
+  const cleanedArticle = cleanContractMetadata(finalContent.article, keyword);
+  const finalArticle: ArticleWithSections = {
+    ...cleanedArticle,
+    title: qualifyBrandName(cleanedArticle.title),
+    page_title: cleanedArticle.page_title == null ? cleanedArticle.page_title : qualifyBrandName(cleanedArticle.page_title),
+    meta_desc: qualifyBrandName(cleanedArticle.meta_desc),
+    cover_alt: cleanedArticle.cover_alt == null ? cleanedArticle.cover_alt : qualifyBrandName(cleanedArticle.cover_alt),
+  };
   const finalContentWithCtas = finalContent.content;
   const warnings: string[] = [];
   if (finalWordCount < MIN_ACCEPTABLE_ARTICLE_WORDS) {

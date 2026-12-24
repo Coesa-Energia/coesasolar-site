@@ -14,7 +14,7 @@ export const AUTOBLOG_PROFILE = {
   },
   editorial: {
     businessDescription:
-      'Coesa Solar — energia solar por assinatura em Minas Gerais com desconto de até 20% sobre a energia compensada, conforme a proposta. A economia começa em até 90 dias após a assinatura. A energia vem de usinas solares, sem investimento inicial, obras ou instalação própria. Contratação 100% digital.',
+      'COESA — energia solar por assinatura em Minas Gerais com desconto de até 20% sobre a energia compensada, conforme a proposta. A economia começa em até 90 dias após a assinatura. A energia vem de usinas solares, sem investimento inicial, obras ou instalação própria. Contratação 100% digital.',
     audience:
       'donos de casa e pequenos empresários de Minas Gerais que querem reduzir o custo sem obra e sem investimento, com conta de luz relevante; atendimento sujeito à análise',
     // Persona: para QUEM se escreve (dores, contexto, decisões) — guia Neil/RD: persona antes da keyword.
@@ -27,7 +27,7 @@ export const AUTOBLOG_PROFILE = {
       {
         label: 'Simule sua economia',
         url: 'https://coesaenergia.com.br/',
-        description: 'Simulador oficial da Coesa Solar para calcular o desconto na conta de luz',
+        description: 'Simulador oficial da COESA para calcular o desconto na conta de luz',
       },
     ],
     // Categorias do blog: o LLM escolhe UMA por artigo (arquitetura da informação — RD)
