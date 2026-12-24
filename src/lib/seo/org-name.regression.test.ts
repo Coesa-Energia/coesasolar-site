@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { AUTOBLOG_PROFILE } from "@/lib/autoblog-profile"
 import { buildHomeJsonLd } from "@/lib/seo/home-jsonld"
@@ -22,5 +24,22 @@ describe("nome da organização no JSON-LD e no llms.txt", () => {
   })
   it("brand.name do gerador não muda", () => {
     expect(AUTOBLOG_PROFILE.brand.name).toBe("Coesa Solar")
+  })
+  it("nenhuma fonte de JSON-LD do site traz «Coesa Solar» nem o nome antigo da organização", () => {
+    const achados: string[] = []
+    const varrer = (dir: string) => {
+      for (const nome of readdirSync(dir)) {
+        const p = join(dir, nome)
+        if (statSync(p).isDirectory()) { varrer(p); continue }
+        if (!/\.(ts|tsx)$/.test(nome) || /\.test\./.test(nome)) continue
+        const txt = readFileSync(p, "utf-8").split("\n").filter(l => !/^\s*title:/.test(l)).join("\n")
+        if (!/ld\+json|"@context"|'@context'/.test(txt)) continue
+        achados.push(p)
+        expect(txt, p).not.toMatch(/Coesa Solar/)
+        expect(txt, p).not.toMatch(/name:\s*["']Coesa Energia["']/)
+      }
+    }
+    varrer(join(process.cwd(), "src"))
+    expect(achados.length).toBeGreaterThanOrEqual(6)
   })
 })

@@ -74,7 +74,7 @@ export default async function VagaDetalhePage({ params }: PageProps) {
     hiringOrganization: {
       "@type": "Organization",
       "@id": ORGANIZATION_ID,
-      name: "COESA Energia Inteligente",
+      name: AUTOBLOG_PROFILE.brand.orgName,
       sameAs: SITE_URL,
       logo: AUTOBLOG_PROFILE.brand.logoUrl,
     },
