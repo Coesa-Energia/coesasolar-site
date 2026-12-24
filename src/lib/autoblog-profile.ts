@@ -13,7 +13,7 @@ export const AUTOBLOG_PROFILE = {
   },
   editorial: {
     businessDescription:
-      'Coesa Solar — energia solar por assinatura em Minas Gerais com desconto de até 20% sobre a energia compensada, conforme a proposta. A energia vem de usinas solares, sem investimento inicial, obras ou instalação própria. Contratação 100% digital.',
+      'Coesa Solar — energia solar por assinatura em Minas Gerais com desconto de até 20% sobre a energia compensada, conforme a proposta. A economia começa em até 90 dias após a assinatura. A energia vem de usinas solares, sem investimento inicial, obras ou instalação própria. Contratação 100% digital.',
     audience:
       'donos de casa e pequenos empresários de Minas Gerais que querem reduzir o custo sem obra e sem investimento, com conta de luz relevante; atendimento sujeito à análise',
     // Persona: para QUEM se escreve (dores, contexto, decisões) — guia Neil/RD: persona antes da keyword.
@@ -56,7 +56,6 @@ export const AUTOBLOG_PROFILE = {
       'energia solar por assinatura para academia',
       'energia solar por assinatura para escritório',
       'energia solar por assinatura para imóvel alugado',
-      'energia solar por assinatura exige fidelidade',
       'energia solar por assinatura tem taxa de adesão',
       'energia solar por assinatura funciona à noite',
       'energia solar por assinatura em dias de chuva',

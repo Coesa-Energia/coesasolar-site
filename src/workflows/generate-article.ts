@@ -33,12 +33,97 @@ import { runQualityGateLoop, type QualityGateResult, type JudgeIssue } from '@/l
 import { checkOpenRouterBalance } from '@/lib/blog/openrouter-budget';
 import { scoreInternalLinks } from '@/lib/blog/internal-links';
 import { distributeArticle, buildDistributionArticle } from '@/lib/blog/distribution';
-import { findForbiddenArticleContent, findForbiddenClaims, findGuardError, repairGuardedText, ruleForGuardError } from '@/lib/blog/forbidden-claims';
+import {
+  CONTRACT_HEADING,
+  CONTRACT_QUESTION,
+  CONTRACT_TERMS,
+  findContractTerms,
+  findForbiddenArticleContent,
+  findInstructionLeak,
+  findGuardError,
+  qualifyContractClaims,
+  qualifyBillingClaims,
+  qualifyFixedDiscount,
+  qualifyMoneyExamples,
+  qualifyPaidFloor,
+  removerInstrucaoVazada,
+  repairGuardedText,
+  ruleForGuardError,
+  type ContractCleanState,
+} from '@/lib/blog/forbidden-claims';
 import { normalizePublicDiscountClaim } from '@/lib/public-discount';
 import { isEligibleBlogKeyword } from '@/lib/blog/keyword-title';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 
 export type GenerateArticleResult = { slug: string | null; warnings?: string[]; error?: string };
+
+const SAFE_TITLE = 'Energia solar por assinatura: como funciona';
+const SAFE_META_DESC = 'Entenda como funciona a energia solar por assinatura da Coesa Solar e faça sua simulação.';
+const SAFE_COVER_ALT = 'Painéis solares de uma usina da Coesa Solar';
+const SAFE_BULLET = 'Faça sua simulação para ver a proposta da Coesa Solar.';
+
+const hasContractTerm = (value: string | null | undefined): boolean =>
+  typeof value === 'string' && findContractTerms(normalizePublicDiscountClaim(value)).length > 0;
+
+function slugFromTitle(title: string): string {
+  return title.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+}
+
+function safeTitleFor(keyword: string): string {
+  const clean = keyword.replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length > 60 || hasContractTerm(clean)) return SAFE_TITLE;
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+export function cleanContractMetadata(article: ArticleWithSections, keyword: string): ArticleWithSections {
+  const { structure } = article;
+  const dirty = [
+    article.title, article.page_title, article.meta_desc, article.cover_alt, article.slug.replace(/-/g, ' '),
+    structure.title, structure.page_title, structure.meta_desc, structure.cover_alt, structure.slug.replace(/-/g, ' '),
+  ].some(hasContractTerm);
+  if (!dirty) return article;
+  const pick = (value: string | null | undefined, safe: string): string | null | undefined => (hasContractTerm(value) ? safe : value);
+  const title = hasContractTerm(article.title) ? safeTitleFor(keyword) : article.title;
+  const structureTitle = hasContractTerm(structure.title) ? safeTitleFor(keyword) : structure.title;
+  const slug = hasContractTerm(article.slug.replace(/-/g, ' ')) ? slugFromTitle(title) : article.slug;
+  const structureSlug = hasContractTerm(structure.slug.replace(/-/g, ' ')) ? slugFromTitle(structureTitle) : structure.slug;
+  return {
+    ...article,
+    title,
+    slug,
+    page_title: hasContractTerm(article.page_title) ? title : article.page_title,
+    meta_desc: pick(article.meta_desc, SAFE_META_DESC) as string,
+    cover_alt: pick(article.cover_alt, SAFE_COVER_ALT),
+    structure: {
+      ...structure,
+      title: structureTitle,
+      slug: structureSlug,
+      page_title: hasContractTerm(structure.page_title) ? structureTitle : structure.page_title,
+      meta_desc: pick(structure.meta_desc, SAFE_META_DESC) as string,
+      cover_alt: pick(structure.cover_alt, SAFE_COVER_ALT) as string | null,
+    },
+  };
+}
+
+export function cleanContractStructure(article: ArticleWithSections): ArticleWithSections {
+  const state: ContractCleanState = { used: false };
+  const clean = (text: string) => qualifyContractClaims(text, state);
+  const { structure } = article;
+  const bodies = article.bodies.map(body => clean(repairGuardedText(body, { contract: false })));
+  const sections = structure.sections.map(section => (hasContractTerm(section.h2) ? { ...section, h2: CONTRACT_HEADING } : section));
+  const faq = structure.faq.map(item => {
+    if (hasContractTerm(item.question)) return { ...item, question: CONTRACT_QUESTION, answer: CONTRACT_TERMS };
+    return { ...item, question: repairGuardedText(item.question, { contract: false }), answer: clean(repairGuardedText(item.answer, { contract: false })) };
+  });
+  const bullets = structure.summary_bullets.map(bullet => {
+    const fixed = repairGuardedText(bullet, { contract: false });
+    if (!hasContractTerm(fixed)) return fixed;
+    if (state.used) return SAFE_BULLET;
+    state.used = true;
+    return CONTRACT_TERMS;
+  });
+  return { ...article, bodies, structure: { ...structure, sections, faq, summary_bullets: bullets } };
+}
 
 
 export async function checkBalanceStep(): Promise<void> {
@@ -171,7 +256,7 @@ export async function qualityGateAndPublishStep(
         .map(field => normalizePublicDiscountClaim(field ?? '')),
       coverAlt,
     ];
-    const [claim] = fields.flatMap(findForbiddenClaims);
+    const [claim] = fields.flatMap(findContractTerms);
     if (claim) return `forbidden_contract_claim:${claim}`;
 
     for (const field of fields) {
@@ -180,11 +265,12 @@ export async function qualityGateAndPublishStep(
     }
     return findForbiddenArticleContent('', coverAlt);
   };
-  const initialMetadataError = metadataError(article);
+  const startArticle = cleanContractMetadata(article, keyword);
+  const initialMetadataError = metadataError(startArticle);
   if (initialMetadataError) return { error: initialMetadataError };
 
   const gateResult = await runQualityGateLoop<GateContent>(
-    { article, content: contentWithCtas },
+    { article: startArticle, content: contentWithCtas },
     ({ article: a, content }) => `# ${a.title}\n\nMeta description: ${a.meta_desc}\n\n${content}`,
     (content, issues) => {
       console.warn('[workflow/generate-article] Quality gate abaixo de 90 — regenerando:', issues);
@@ -212,26 +298,28 @@ export async function qualityGateAndPublishStep(
   }
 
   if (findGuardError(finalContent.content)) {
-    const repair = (gate: GateContent): GateContent => {
+    const repair = (gate: GateContent, contract: boolean): GateContent => {
       const { article: a } = gate;
-      const fixed: ArticleWithSections = {
-        ...a,
-        bodies: a.bodies.map(body => repairGuardedText(body, { contract: true })),
-        structure: {
-          ...a.structure,
-          faq: a.structure.faq.map(f => ({
-            ...f,
-            question: repairGuardedText(f.question, { contract: false }),
-            answer: repairGuardedText(f.answer, { contract: false }),
-          })),
-          summary_bullets: a.structure.summary_bullets.map(bullet => repairGuardedText(bullet, { contract: false })),
-        },
-      };
-      const changed = JSON.stringify([fixed.bodies, fixed.structure.faq, fixed.structure.summary_bullets])
-        !== JSON.stringify([a.bodies, a.structure.faq, a.structure.summary_bullets]);
+      const fixed: ArticleWithSections = contract
+        ? cleanContractStructure(a)
+        : {
+          ...a,
+          bodies: a.bodies.map(body => repairGuardedText(body, { contract: false })),
+          structure: {
+            ...a.structure,
+            faq: a.structure.faq.map(f => ({
+              ...f,
+              question: repairGuardedText(f.question, { contract: false }),
+              answer: repairGuardedText(f.answer, { contract: false }),
+            })),
+            summary_bullets: a.structure.summary_bullets.map(bullet => repairGuardedText(bullet, { contract: false })),
+          },
+        };
+      const changed = JSON.stringify([fixed.bodies, fixed.structure.sections, fixed.structure.faq, fixed.structure.summary_bullets])
+        !== JSON.stringify([a.bodies, a.structure.sections, a.structure.faq, a.structure.summary_bullets]);
       return changed ? rebuildContent(fixed) : gate;
     };
-    finalContent = repair(finalContent);
+    finalContent = repair(finalContent, false);
     const { article: current } = finalContent;
     const issues: JudgeIssue[] = current.structure.sections.flatMap((section, index) => {
       const error = findGuardError(current.bodies[index] ?? '');
@@ -239,14 +327,23 @@ export async function qualityGateAndPublishStep(
         ? [{ severity: 'P0', category: 'content_quality', section: section.h2, problem: `Trava editorial: ${error}.`, fix_instruction: ruleForGuardError(error) }]
         : [];
     });
-    if (issues.length > 0) finalContent = repair(await regenerateWithIssues(finalContent, issues));
+    if (issues.length > 0) finalContent = await regenerateWithIssues(finalContent, issues);
+    finalContent = repair(finalContent, true);
     finalWordCount = countArticleWords(finalContent.content);
   }
 
-  const [remainingClaim] = findForbiddenClaims(finalContent.content);
+  if (findInstructionLeak(finalContent.content).length > 0) {
+    finalContent = { ...finalContent, content: removerInstrucaoVazada(finalContent.content) };
+  }
+  finalContent = { ...finalContent, content: qualifyMoneyExamples(qualifyPaidFloor(qualifyBillingClaims(qualifyFixedDiscount(finalContent.content)))) };
+
+  if (findContractTerms(finalContent.content).length > 0) {
+    finalContent = { ...finalContent, content: qualifyContractClaims(finalContent.content) };
+  }
+  const [remainingClaim] = findContractTerms(finalContent.content);
   if (remainingClaim) return { error: `forbidden_contract_claim:${remainingClaim}` };
 
-  const finalArticle = finalContent.article;
+  const finalArticle = cleanContractMetadata(finalContent.article, keyword);
   const finalContentWithCtas = finalContent.content;
   const warnings: string[] = [];
   if (finalWordCount < MIN_ACCEPTABLE_ARTICLE_WORDS) {
@@ -402,7 +499,9 @@ export async function generateArticleWorkflow(attemptId: string | null = null): 
       infographicUrl ? { url: infographicUrl, alt: `${kw} — infográfico` } : null,
     );
 
-    const cta = AUTOBLOG_PROFILE.cta.url.trim() ? AUTOBLOG_PROFILE.cta : null;
+    const cta = AUTOBLOG_PROFILE.cta.url.trim()
+      ? { ...AUTOBLOG_PROFILE.cta, title: 'Faça sua simulação' }
+      : null;
     const contentWithCtas = injectInlineCtas(contentWithInfographic, cta);
 
     const published = await qualityGateAndPublishStep(kw, article, contentWithCtas, coverUrl, sectionImages, infographicUrl, cta);

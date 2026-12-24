@@ -1,4 +1,4 @@
-import { findForbiddenClaims } from './forbidden-claims';
+import { findContractTerms } from './forbidden-claims';
 import { isBlockedKeyword } from './blocked-articles';
 
 export const MAX_TITLE_CHARS = 60;
@@ -23,7 +23,7 @@ export function isEligibleBlogKeyword(keyword: string, source: string): boolean 
     console.warn(`[${source}] Keyword pulada por estar bloqueada (artigo tirado do ar): "${keyword}"`);
     return false;
   }
-  const [claim] = findForbiddenClaims(keyword);
+  const [claim] = findContractTerms(keyword);
   if (claim) {
     console.warn(`[${source}] Keyword pulada por conter promessa contratual proibida (${claim}): "${keyword}"`);
     return false;
