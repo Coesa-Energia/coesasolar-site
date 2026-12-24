@@ -2,6 +2,7 @@
 export const AUTOBLOG_PROFILE = {
   brand: {
     name: 'Coesa Solar',
+    orgName: 'COESA Energia',
     siteUrl: 'https://coesaenergia.com.br',
     logoUrl: 'https://coesaenergia.com.br/favicon.png',
   },
