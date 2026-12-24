@@ -215,7 +215,7 @@ const FIXED_DISCOUNT_SUFFIX = new RegExp(`(?<![\\p{L}\\d])(teto de\\s+|at[eé]\\
 const DISCOUNT_CONTEXT = /\b(?:desconto|descontos|economi\w*|abatimento|off|reducao|reduz\w*)\b/;
 const FRACTION_CONTEXT = /\b(?:desconto|descontos|economi\w*|abatimento|off|conta|contas|fatura|faturas|paga|pague|pagar|coesa)\b/;
 const THIRD_PARTY_CONTEXT = /\b(?:aneel|(?:tarifa\w*|distribuidora\w*|cemig)(?: \w+){0,3} (?:teve|tiveram|reduziu|reduziram|reajustou|aumentou|elevou|baixou|subiu|subiram|cobra\w*)|bandeira\w*|reajuste\w*|imposto\w*|icms|residencias|domicilios|brasileir\w*|mercado|setor|pesquisa\w*|estudo\w*|governo|inflacao)\b/;
-const OWN_OFFER_CONTEXT = /\b(?:coesa|assinatura|energia compensada|plano|proposta|nosso|nossa)\b/;
+const OWN_OFFER_CONTEXT = /\b(?:economiza|economize|voce (?:tem|ganha|paga)(?: \w+){0,2} (?:desconto|economia|menos)|coesa|assinatura|energia compensada|plano|proposta|nosso|nossa)\b/;
 const BARE_PERCENT = new RegExp(`(?<![\\p{L}\\d.,%])(?:${PUBLIC_DISCOUNT_PERCENT}\\s*%|vinte por cento|20 por cento|um quinto|um em cada cinco|1\\s*/\\s*5(?![\\d]))`, 'giu');
 
 function sentenceAround(text: string, offset: number): { start: number; end: number } {
@@ -321,18 +321,19 @@ function scanMoneyExamples(text: string): { text: string; found: string[] } {
 
 
 const BILLING_SINGLE = /\b(?:(?:um|1|uma) (?:boleto|fatura|conta|cobranca|pagamento) (?:so|unic[oa])|(?:boleto|fatura|conta|cobranca|pagamento) unic[oa]|unic[oa] (?:boleto|fatura|conta|cobranca|pagamento)|(?:so|apenas) (?:um|1|uma) (?:boleto|fatura|conta|cobranca|pagamento)|(?:conta|fatura|cobranca) (?:da cemig|da distribuidora) (?:some|desaparece|acaba|deixa de existir|e substituida)|(?:paga|pagara|pague|pagar) (?:somente|apenas|so) (?:a |para a |ao |o boleto da )?coesa|(?:so|somente|apenas) (?:precisa |precisara |tem que |basta )?(?:paga|pagar|pague|pagara)(?: o boleto da| o boleto| a| para a| ao)? coesa|basta pagar (?:o boleto da |a )?coesa|(?:coesa|boleto da coesa) (?:substitui|elimina|dispensa) (?:a |o )?(?:conta|fatura|boleto|cobranca)(?: da cemig| de energia)?|(?:boleto|fatura|conta)(?: da coesa| coesa)? (?:ja )?(?:inclui|incluira|traz|embute|engloba|cobre|tem)(?: tambem| ja)? (?:a |o |as |os |toda a |todo o )?(?:parte |valor |conta |fatura |cobranca )?(?:da |de |do )?(?:cemig|distribuidora|concessionaria|energia da rede))\b/;
-const BILLING_STOP = /\b(?:(?:nao|nunca|jamais) (?:\w+ )?(?:pague|pagar|paga|pagara|pagam|paguem|pagaras|precisa pagar|precisara pagar|precisa mais pagar|tem que pagar|tera que pagar|vai pagar|vai precisar pagar)(?: mais)?|deix(?:e|a|ara|ando) de pagar|dispens(?:a|ou|ara|ando) (?:o )?pagamento|esqueca|chega de pagar)\b(?:[^.!?;]{0,40})\b(?:cemig|distribuidora|concessionaria|conta de luz|fatura de energia)\b/;
+const BILLING_STOP = /\b(?:(?:nao|nunca|jamais) (?!(?:significa|quer dizer|implica|obriga|equivale|e sinonimo)\b)(?:\w+ )?(?:pague|pagar|paga|pagara|pagam|paguem|pagaras|precisa pagar|precisara pagar|precisa mais pagar|tem que pagar|tera que pagar|vai pagar|vai precisar pagar)(?: mais)?|deix(?:e|a|ara|ando) de pagar|dispens(?:a|ou|ara|ando) (?:o )?pagamento|esqueca|chega de pagar)\b(?:[^.!?;]{0,40})\b(?:cemig|distribuidora|concessionaria|conta de luz|fatura de energia)\b/;
 const BILLING_GONE = /\b(?:nao ha mais|nao existe mais|acabou) (?:a |o )?(?:conta|fatura|boleto|cobranca)(?: d[ae]s?)? (?:cemig|distribuidora)\b/;
 const BILLING_EMBED = /\b(?:cobranca|mensalidade|boleto|parcela|pagamento|valor)\b[^.!?;]{0,25}\bcoesa\b[^.!?;]{0,80}\b(?:const[ao]r?|vem|vir|aparec\w+|segue|vai|cobrad[ao]|incluid[ao]|embutid[ao]|lancad[ao]|somad[ao])\b[^.!?;]{0,60}\b(?:fatura|conta|boleto)\b[^.!?;]{0,15}\b(?:da )?(?:cemig|distribuidora|concessionaria)\b|\b(?:fatura|conta|boleto) da (?:cemig|distribuidora|concessionaria)\b[^.!?;]{0,60}\b(?:vem|const\w+|aparec\w+|inclu\w+|embut\w+|junto)\b[^.!?;]{0,60}\bcoesa\b/;
 const BILLING_MENSALIDADE = /\b(?:mensalidade|cobranca|parcela|boleto|valor|pagamento)\b[^.!?;]{0,40}\bcoesa\b[^.!?;]{0,50}\b(?:embutid\w+|incluid\w+|inclus\w+|const\w+|junto|somad\w+|lancad\w+)\b[^.!?;]{0,40}\b(?:conta|fatura)(?: de (?:luz|energia))?\b|\b(?:conta|fatura) de (?:luz|energia)\b[^.!?;]{0,30}\b(?:inclui|incluira|traz|embute|cobra|const\w+)\b[^.!?;]{0,50}\bcoesa\b/;
-const BILLING_SEPARATE = /\b(?:duas cobrancas|duas contas|dois boletos|duas faturas|separad[ao]s?|em separado)\b/;
+const BILLING_SEPARATE = /\b(?:duas cobrancas|duas contas|dois boletos|duas faturas|separad[ao]s?|em separado|separadamente|a parte(?! (?:que|qu\w+|d[aeo]s?|mais|menos)\b))\b/;
+const BILLING_NEG_EMBED = /\b(?:nao|nunca|jamais) (?:\w+ )?(?:vem|vir|const\w+|aparec\w+|segue|vai|inclui\w*|incluid\w+|embut\w+|somad\w+|lancad\w+|cobrad\w+)\b(?: \w+){0,6} (?:fatura|conta|boleto)(?: \w+){0,2} (?:cemig|distribuidora|concessionaria|luz|energia)\b/;
 const BILLING_NO_CEMIG = /\b(?:(?:deixa|deixe|deixara|deixam|deixando) de receber|nao (?:recebe|recebera|vai (?:mais )?receber|recebem)(?: mais)?|para de receber|nunca mais recebe|deixa de chegar|nao chega mais)\b[^.!?;]{0,40}\b(?:conta|fatura|boleto|cobranca)\b[^.!?;]{0,15}\b(?:da |de )?(?:cemig|distribuidora|concessionaria|luz)\b/;
 const BILLING_WORRY = /\b(?:nao|nunca|jamais) (?:precisa|precisara|tem que|tera que|vai precisar) (?:mais )?(?:se preocupar|lembrar|pensar) (?:com|de|em|na|no|da|do|nas|nos|das|dos) (?:pagar )?(?:a |o |as |os )?(?:sua |seu |suas |seus )?(?:contas?|faturas?|boletos?|pagamentos?)(?: de (?:luz|energia)| d[ae]s? (?:cemig|distribuidora|concessionaria))\b(?! (?:continua|chega|segue|vem|normal))/;
 const BILLING_CONDITIONAL = /\bse (?:a |sua |a sua )?(?:sua )?proposta\b/;
 
 function billingHit(plain: string): boolean {
   if (BILLING_STOP.test(plain) || BILLING_GONE.test(plain) || BILLING_NO_CEMIG.test(plain) || BILLING_WORRY.test(plain)) return true;
-  if ((BILLING_EMBED.test(plain) || BILLING_MENSALIDADE.test(plain)) && !BILLING_SEPARATE.test(plain) && !BILLING_CONDITIONAL.test(plain)) return true;
+  if ((BILLING_EMBED.test(plain) || BILLING_MENSALIDADE.test(plain)) && !BILLING_SEPARATE.test(plain) && !BILLING_NEG_EMBED.test(plain) && !BILLING_CONDITIONAL.test(plain)) return true;
   return BILLING_SINGLE.test(plain) && !BILLING_CONDITIONAL.test(plain);
 }
 
@@ -454,6 +455,12 @@ export function findMoneyClaims(text: string): string[] {
 
 export function qualifyMoneyExamples(text: string): string {
   return scanMoneyExamples(text).text;
+}
+
+const BRAND_NAME_SPOTS = /(\]\([^)\s]*\))|(https?:\/\/[^\s)]+)|\bCoesa Solar\b/gi;
+
+export function qualifyBrandName(text: string): string {
+  return text.replace(BRAND_NAME_SPOTS, (match, markdownTarget?: string, bareUrl?: string) => (markdownTarget || bareUrl ? match : 'COESA'));
 }
 
 const LEAK_STRONG_VERB = /^(?:descreva|escreva|mencione|inclua|insira|adicione|acrescente|coloque|cite|traga|liste|aborde|destaque|contextualize|introduza|fale sobre|feche com|termine com|finalize com|conclua com|encerre com)\b/;
