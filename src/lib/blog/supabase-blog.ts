@@ -17,7 +17,7 @@
 // atrás de rotas autenticadas (CRON_SECRET ou chave de API própria).
 import { createClient } from '@supabase/supabase-js';
 import { isBlockedSlug } from './blocked-articles';
-import { normalizePublicDiscountClaim } from '@/lib/public-discount';
+import { normalizePublicDiscountDisplay } from '@/lib/public-discount';
 
 const TABLES = {
   articles: 'coesa_articles',
@@ -74,9 +74,9 @@ export interface ArticleSummary {
 function normalizeArticleSummary(article: ArticleSummary): ArticleSummary {
   return {
     ...article,
-    title: normalizePublicDiscountClaim(article.title),
-    meta_desc: article.meta_desc ? normalizePublicDiscountClaim(article.meta_desc) : null,
-    keyword: article.keyword ? normalizePublicDiscountClaim(article.keyword) : null,
+    title: normalizePublicDiscountDisplay(article.title),
+    meta_desc: article.meta_desc ? normalizePublicDiscountDisplay(article.meta_desc) : null,
+    keyword: article.keyword ? normalizePublicDiscountDisplay(article.keyword) : null,
   };
 }
 
@@ -84,11 +84,11 @@ function normalizeArticle(article: Article): Article {
   return {
     ...normalizeArticleSummary(article),
     id: article.id,
-    page_title: article.page_title ? normalizePublicDiscountClaim(article.page_title) : null,
-    content: normalizePublicDiscountClaim(article.content),
-    cover_alt: article.cover_alt ? normalizePublicDiscountClaim(article.cover_alt) : null,
+    page_title: article.page_title ? normalizePublicDiscountDisplay(article.page_title) : null,
+    content: normalizePublicDiscountDisplay(article.content),
+    cover_alt: article.cover_alt ? normalizePublicDiscountDisplay(article.cover_alt) : null,
     guest_author: article.guest_author,
-    guest_bio: article.guest_bio ? normalizePublicDiscountClaim(article.guest_bio) : null,
+    guest_bio: article.guest_bio ? normalizePublicDiscountDisplay(article.guest_bio) : null,
     guest_url: article.guest_url,
   };
 }
