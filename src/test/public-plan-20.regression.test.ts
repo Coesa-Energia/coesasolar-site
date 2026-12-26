@@ -50,6 +50,20 @@ describe("public 20% plan", () => {
     expect(once).not.toMatch(/(?<!até )20%/);
   });
 
+  it("display leaves non-discount percentages alone (Fio B, ICMS, perdas, faixas)", () => {
+    const d = normalizePublicDiscountDisplay;
+    for (const text of [
+      "| 2023 | 15% | 2024 | 30% |",
+      "A alíquota de ICMS é de 25% em Minas Gerais.",
+      "As perdas técnicas chegam a 15% da energia gerada.",
+      "O rendimento ficou entre 10% a 15% ao ano.",
+      "Pela Lei 14.300, o Fio B paga 30% a partir de 2025.",
+      "A inflação de energia foi de até 30% no período.",
+    ]) expect(d(text)).toBe(text);
+    expect(d("Com a assinatura, o desconto de até 30% vale sobre a energia compensada. O ICMS é 25%.")).toBe(
+      "Com a assinatura, o desconto de até 20% vale sobre a energia compensada. O ICMS é 25%.");
+  });
+
   it("preserves the qualified public description", () => {
     const description = "Desconto de até 20% sobre a energia compensada, conforme a proposta";
     expect(normalizePublicDiscountClaim(description)).toBe(description);
