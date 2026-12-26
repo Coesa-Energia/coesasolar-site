@@ -64,6 +64,14 @@ describe("public 20% plan", () => {
       "Com a assinatura, o desconto de até 20% vale sobre a energia compensada. O ICMS é 25%.");
   });
 
+  it("display handles 'entre X% e Y%' and does not end the sentence at a number's dot", () => {
+    const d = normalizePublicDiscountDisplay;
+    expect(d("Os descontos entre 15% e 20% variam")).toBe("Os descontos até 20% variam");
+    expect(d("O desconto de 15% a 30% vale")).toBe("O desconto de até 20% vale");
+    expect(d("Pela Lei 14.300 o desconto de 30% muda")).toBe("Pela Lei 14.300 o desconto de 30% muda");
+    expect(d("Com R$ 1.000 de conta, o Fio B paga 30% do desconto")).toBe("Com R$ 1.000 de conta, o Fio B paga 30% do desconto");
+  });
+
   it("preserves the qualified public description", () => {
     const description = "Desconto de até 20% sobre a energia compensada, conforme a proposta";
     expect(normalizePublicDiscountClaim(description)).toBe(description);

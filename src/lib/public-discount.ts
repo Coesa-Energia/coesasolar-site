@@ -21,14 +21,14 @@ function isOfferContext(text: string, offset: number, length: number) {
   let start = offset;
   while (start > 0 && !/[|\n]/.test(text[start - 1]!) && !(/[.!?]/.test(text[start - 1]!) && /\s/.test(text[start] ?? ' '))) start--;
   let end = offset + length;
-  while (end < text.length && !/[|\n]/.test(text[end]!) && !(/[.!?]/.test(text[end]!) && /\s|$/.test(text[end + 1] ?? ' '))) end++;
+  while (end < text.length && !/[|\n]/.test(text[end]!) && !(/[.!?]/.test(text[end]!) && (text[end + 1] === undefined || /\s/.test(text[end + 1]!)))) end++;
   const segment = fold(text.slice(start, end));
   return DISPLAY_OFFER_CONTEXT.test(segment) && !DISPLAY_OTHER_TOPIC.test(segment);
 }
 
 export function normalizePublicDiscountDisplay(text: string) {
   return text
-    .replace(/(?<![\d.,])(?:15|20|25|30)\s*%\s+a\s+(?:15|20|25|30)\s*%/gi, (match: string, offset: number, full: string) =>
+    .replace(/(?<![\d.,])(?:entre\s+)?(?:15|20|25|30)\s*%\s+(?:a|e)\s+(?:15|20|25|30)\s*%/gi, (match: string, offset: number, full: string) =>
       isOfferContext(full, offset, match.length) ? `até ${PUBLIC_DISCOUNT_LABEL}` : match)
     .replace(/(?<![\d.,])(até\s+)?(?:15|25|30)\s*%/gi, (match: string, ate: string | undefined, offset: number, full: string) =>
       isOfferContext(full, offset, match.length)
