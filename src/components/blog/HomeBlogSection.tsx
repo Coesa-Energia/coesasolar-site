@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Skeleton } from "@/components/ui/skeleton";
-import { normalizePublicDiscountClaim } from "@/lib/public-discount";
+import { normalizePublicDiscountDisplay } from "@/lib/public-discount";
 
 export interface BlogArticle {
   slug: string;
@@ -32,9 +32,9 @@ function formatDate(iso: string): string {
 function normalizeArticle(article: BlogArticle): BlogArticle {
   return {
     ...article,
-    title: normalizePublicDiscountClaim(article.title),
-    meta_desc: article.meta_desc ? normalizePublicDiscountClaim(article.meta_desc) : null,
-    keyword: article.keyword ? normalizePublicDiscountClaim(article.keyword) : null,
+    title: normalizePublicDiscountDisplay(article.title),
+    meta_desc: article.meta_desc ? normalizePublicDiscountDisplay(article.meta_desc) : null,
+    keyword: article.keyword ? normalizePublicDiscountDisplay(article.keyword) : null,
   };
 }
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   normalizePublicDiscountClaim,
+  normalizePublicDiscountDisplay,
   PUBLIC_DISCOUNT_LABEL,
   PUBLIC_DISCOUNT_PERCENT,
 } from "@/lib/public-discount";
@@ -16,8 +17,8 @@ describe("public 20% plan", () => {
 
     expect(PUBLIC_DISCOUNT_PERCENT).toBe(20);
     expect(PUBLIC_DISCOUNT_LABEL).toBe("20%");
-    expect(normalizePublicDiscountClaim("Economize até 30 %")).toBe("Economize até 20%");
-    expect(normalizePublicDiscountClaim("Economia de 15% a 30%")).toBe("Economia de até 20%");
+    expect(normalizePublicDiscountClaim("Economize até 30 %")).toBe("Economize 20%");
+    expect(normalizePublicDiscountClaim("Economia de 15% a 30%")).toBe("Economia 20%");
     expect(plans).not.toContain("plans.map");
     expect(plans).not.toMatch(/15%|25%|30%/);
     expect(plans).not.toMatch(/>\s*Plano\s*</);
@@ -31,21 +32,22 @@ describe("public 20% plan", () => {
     expect(calculator).not.toMatch(/15%|25%|30%/);
   });
 
-  it("keeps the 'até' when the stored text says até 30% (título, meta e corpo)", () => {
-    expect(normalizePublicDiscountClaim("Economize até 30% na conta de luz")).toBe("Economize até 20% na conta de luz");
-    expect(normalizePublicDiscountClaim("Até 30% de desconto na assinatura")).toBe("Até 20% de desconto na assinatura");
-    expect(normalizePublicDiscountClaim("desconto de até 25% sobre a energia compensada")).toBe("desconto de até 20% sobre a energia compensada");
-    expect(normalizePublicDiscountClaim("Desconto de 30% na energia")).toBe("Desconto de até 20% na energia");
-    expect(normalizePublicDiscountClaim("de 15% a 30% de desconto")).toBe("de até 20% de desconto");
+  it("display keeps the 'até' when the stored text says até 30% (título, meta e corpo)", () => {
+    const d = normalizePublicDiscountDisplay;
+    expect(d("Economize até 30 %")).toBe("Economize até 20%");
+    expect(d("Economize até 30% na conta de luz")).toBe("Economize até 20% na conta de luz");
+    expect(d("Até 30% de desconto na assinatura")).toBe("Até 20% de desconto na assinatura");
+    expect(d("desconto de até 25% sobre a energia compensada")).toBe("desconto de até 20% sobre a energia compensada");
+    expect(d("Desconto de 30% na energia")).toBe("Desconto de até 20% na energia");
+    expect(d("de 15% a 30% de desconto")).toBe("de até 20% de desconto");
+    expect(d("A conta subiu 130% no ano")).toBe("A conta subiu 130% no ano");
   });
 
-  it("does not turn the public discount into a fixed promise and is idempotent", () => {
-    const text = "Economize até 30% e tenha desconto de até 20% sobre a energia compensada";
-    const once = normalizePublicDiscountClaim(text);
+  it("display is idempotent and never leaves 20% without 'até' from an old até 30%", () => {
+    const once = normalizePublicDiscountDisplay("Economize até 30% e tenha desconto de até 20% sobre a energia compensada");
     expect(once).toBe("Economize até 20% e tenha desconto de até 20% sobre a energia compensada");
-    expect(normalizePublicDiscountClaim(once)).toBe(once);
+    expect(normalizePublicDiscountDisplay(once)).toBe(once);
     expect(once).not.toMatch(/(?<!até )20%/);
-    expect(normalizePublicDiscountClaim("A conta subiu 130% no ano")).toBe("A conta subiu 130% no ano");
   });
 
   it("preserves the qualified public description", () => {
@@ -70,7 +72,7 @@ describe("public 20% plan", () => {
     ].map(read).join("\n");
 
     expect(sources).not.toMatch(/15%|25%|30%/);
-    expect(sources).toContain("normalizePublicDiscountClaim(article.content)");
-    expect(sources).not.toContain("slug: normalizePublicDiscountClaim");
+    expect(sources).toContain("normalizePublicDiscountDisplay(article.content)");
+    expect(sources).not.toContain("slug: normalizePublicDiscountDisplay");
   });
 });
