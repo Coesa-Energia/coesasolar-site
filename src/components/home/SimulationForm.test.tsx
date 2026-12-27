@@ -118,7 +118,7 @@ it("informa no analytics só os nomes dos campos com erro", async () => {
 
   const errorCalls = () => gtag.mock.calls.filter(([, name]) => name === "lead_validation_error");
   await waitFor(() => expect(errorCalls()).toEqual([
-    ["event", "lead_validation_error", { source: "teste", invalid_fields: "telefone,valorConta,concessionaria" }],
+    ["event", "lead_validation_error", { source: "teste", invalid_fields: "concessionaria,telefone,valorConta" }],
   ]));
   expect(fetchMock).not.toHaveBeenCalled();
 });
