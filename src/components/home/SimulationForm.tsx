@@ -63,6 +63,11 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
 
   const concessionariaValue = watch("concessionaria");
 
+  const errorProps = (field: keyof FormData) => ({
+    "aria-invalid": Boolean(errors[field]),
+    "aria-describedby": errors[field] ? `${formId}-${field}-erro` : undefined,
+  });
+
   const setMaskedValue = (field: "telefone" | "valorConta", value: string) =>
     setValue(field, value, { shouldValidate: Boolean(errors[field]) });
 
@@ -148,12 +153,13 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
             id={`${formId}-nome`}
             placeholder="Seu nome"
             {...register("nome")}
+            {...errorProps("nome")}
             className={`bg-white/10 border-white/20 text-white placeholder:text-white/40 focus:border-white rounded-sm h-12 ${
               errors.nome ? "border-red-500" : ""
             }`}
           />
           {errors.nome && (
-            <p className="text-sm text-red-400">{errors.nome.message}</p>
+            <p id={`${formId}-nome-erro`} className="text-sm text-red-400">{errors.nome.message}</p>
           )}
         </div>
 
@@ -163,6 +169,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
             id={`${formId}-telefone`}
             placeholder="(00) 00000-0000"
             {...register("telefone")}
+            {...errorProps("telefone")}
             onChange={(e) => {
               const formatted = formatarWhatsapp(e.target.value);
               setMaskedValue("telefone", formatted);
@@ -172,7 +179,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
             }`}
           />
           {errors.telefone && (
-            <p className="text-sm text-red-400">{errors.telefone.message}</p>
+            <p id={`${formId}-telefone-erro`} className="text-sm text-red-400">{errors.telefone.message}</p>
           )}
         </div>
 
@@ -183,12 +190,13 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
             type="email"
             placeholder="seu@email.com"
             {...register("email")}
+            {...errorProps("email")}
             className={`bg-white/10 border-white/20 text-white placeholder:text-white/40 focus:border-white rounded-sm h-12 ${
               errors.email ? "border-red-500" : ""
             }`}
           />
           {errors.email && (
-            <p className="text-sm text-red-400">{errors.email.message}</p>
+            <p id={`${formId}-email-erro`} className="text-sm text-red-400">{errors.email.message}</p>
           )}
         </div>
 
@@ -222,6 +230,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
           >
             <SelectTrigger 
               id={`${formId}-concessionaria`}
+              {...errorProps("concessionaria")}
               className={`bg-white/10 border-white/20 text-white rounded-sm h-12 ${
                 errors.concessionaria ? "border-red-500" : ""
               }`}
@@ -237,7 +246,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
             </SelectContent>
           </Select>
           {errors.concessionaria && (
-            <p className="text-sm text-red-400">{errors.concessionaria.message}</p>
+            <p id={`${formId}-concessionaria-erro`} className="text-sm text-red-400">{errors.concessionaria.message}</p>
           )}
         </div>
 

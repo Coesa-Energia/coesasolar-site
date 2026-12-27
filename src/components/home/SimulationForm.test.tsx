@@ -206,6 +206,23 @@ describe("mensagens de erro durante a digitação", () => {
     expect(screen.getByText("E-mail inválido")).toBeInTheDocument();
   });
 
+  it.each([
+    ["Nome completo", "Nome deve ter pelo menos 2 caracteres"],
+    ["Telefone (WhatsApp)", "Telefone inválido"],
+    ["E-mail", "E-mail inválido"],
+    ["Concessionária", "Selecione a concessionária"],
+  ])("liga o erro ao campo %s para o leitor de tela", async (label, erro) => {
+    render(<SimulationForm source="teste" />);
+    const campo = screen.getByLabelText(label);
+    expect(campo).toHaveAttribute("aria-invalid", "false");
+    expect(campo).not.toHaveAttribute("aria-describedby");
+
+    enviar();
+
+    await waitFor(() => expect(campo).toHaveAttribute("aria-invalid", "true"));
+    expect(campo).toHaveAccessibleDescription(erro);
+  });
+
   it("não mostra erro enquanto a pessoa digita pela primeira vez", async () => {
     render(<SimulationForm source="teste" />);
     const telefone = screen.getByLabelText("Telefone (WhatsApp)");
