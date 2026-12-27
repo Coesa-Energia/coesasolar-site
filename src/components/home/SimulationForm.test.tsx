@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { resetAnalyticsEventStateForTests } from "@/lib/analytics-events";
@@ -185,5 +185,56 @@ describe("envio da simulação", () => {
       page_location: location.origin + "/",
     }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("mensagens de erro durante a digitação", () => {
+  const contaMinima = "Conta mínima de R$ 300,00 por mês";
+  const enviar = () => fireEvent.click(screen.getByRole("button", { name: "Simular Economia" }));
+
+  it.each([
+    ["Telefone (WhatsApp)", "Telefone inválido", "31999999999"],
+    ["Valor médio da conta", "Informe o valor da conta", "350"],
+  ])("remove o erro de %s quando o campo é corrigido", async (label, erro, valorCorreto) => {
+    render(<SimulationForm source="teste" />);
+    enviar();
+    await screen.findByText(erro);
+
+    fireEvent.change(screen.getByLabelText(label), { target: { value: valorCorreto } });
+
+    await waitFor(() => expect(screen.queryByText(erro)).not.toBeInTheDocument());
+    expect(screen.getByText("E-mail inválido")).toBeInTheDocument();
+  });
+
+  it("não mostra erro enquanto a pessoa digita pela primeira vez", async () => {
+    render(<SimulationForm source="teste" />);
+    const telefone = screen.getByLabelText("Telefone (WhatsApp)");
+    const valor = screen.getByLabelText("Valor médio da conta");
+
+    await act(async () => {
+      fireEvent.change(telefone, { target: { value: "319" } });
+      fireEvent.change(valor, { target: { value: "2" } });
+      fireEvent.blur(valor);
+    });
+
+    expect(screen.queryByText("Telefone inválido")).not.toBeInTheDocument();
+    expect(telefone).not.toHaveClass("border-red-500");
+    expect(valor).not.toHaveClass("border-red-500");
+  });
+
+  it("informa a conta mínima antes do envio e não repete o texto no erro", async () => {
+    render(<SimulationForm source="teste" />);
+    const valor = screen.getByLabelText("Valor médio da conta");
+    expect(valor).toHaveAccessibleDescription(contaMinima);
+    expect(valor).toHaveAttribute("aria-invalid", "false");
+
+    fireEvent.change(valor, { target: { value: "299,99" } });
+    enviar();
+    await waitFor(() => expect(valor).toHaveAttribute("aria-invalid", "true"));
+    expect(screen.getAllByText(contaMinima)).toHaveLength(1);
+
+    fireEvent.change(valor, { target: { value: "300" } });
+    await waitFor(() => expect(valor).toHaveAttribute("aria-invalid", "false"));
+    expect(valor).toHaveAccessibleDescription(contaMinima);
   });
 });

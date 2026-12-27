@@ -24,11 +24,13 @@ import { formatLeadBill, formatLeadBillInput, parseLeadBill, trackLeadEvent, typ
 import { trackGeneratedLead, trackSimulationStart } from "@/lib/analytics-events";
 import { formatarWhatsapp } from "@/lib/carreiras/form-utils";
 
+const minimumBillMessage = "Conta mínima de R$ 300,00 por mês";
+
 export const simulationFormSchema = z.object({
   nome: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
   telefone: z.string().refine((value) => /^\d{10,11}$/.test(value.replace(/\D/g, "")), "Telefone inválido"),
   email: z.string().email("E-mail inválido"),
-  valorConta: z.string().min(1, "Informe o valor da conta").refine((value) => parseLeadBill(value) >= 300, "Conta mínima de R$ 300,00 por mês"),
+  valorConta: z.string().min(1, "Informe o valor da conta").refine((value) => parseLeadBill(value) >= 300, minimumBillMessage),
   concessionaria: z.string({ required_error: "Selecione a concessionária" }).refine(
     (value) => CONCESSIONARIAS_ATENDIDAS.some((nome) => nome === value),
     "Selecione a concessionária",
@@ -60,6 +62,9 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
   });
 
   const concessionariaValue = watch("concessionaria");
+
+  const setMaskedValue = (field: "telefone" | "valorConta", value: string) =>
+    setValue(field, value, { shouldValidate: Boolean(errors[field]) });
 
   useEffect(() => {
     if (prefill?.telefone) setValue("telefone", formatarWhatsapp(prefill.telefone));
@@ -160,7 +165,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
             {...register("telefone")}
             onChange={(e) => {
               const formatted = formatarWhatsapp(e.target.value);
-              setValue("telefone", formatted);
+              setMaskedValue("telefone", formatted);
             }}
             className={`bg-white/10 border-white/20 text-white placeholder:text-white/40 focus:border-white rounded-sm h-12 ${
               errors.telefone ? "border-red-500" : ""
@@ -195,16 +200,18 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
             {...register("valorConta")}
             onChange={(e) => {
               const formatted = formatLeadBillInput(e.target.value);
-              setValue("valorConta", formatted);
+              setMaskedValue("valorConta", formatted);
             }}
-            onBlur={(event) => setValue("valorConta", formatLeadBill(event.target.value))}
+            onBlur={(event) => setMaskedValue("valorConta", formatLeadBill(event.target.value))}
+            aria-invalid={Boolean(errors.valorConta)}
+            aria-describedby={`${formId}-valorConta-ajuda`}
             className={`bg-white/10 border-white/20 text-white placeholder:text-white/40 focus:border-white rounded-sm h-12 ${
               errors.valorConta ? "border-red-500" : ""
             }`}
           />
-          {errors.valorConta && (
-            <p className="text-sm text-red-400">{errors.valorConta.message}</p>
-          )}
+          <p id={`${formId}-valorConta-ajuda`} className={`text-sm ${errors.valorConta ? "text-red-400" : "text-white/60"}`}>
+            {errors.valorConta?.message ?? minimumBillMessage}
+          </p>
         </div>
 
         <div className={`space-y-2 ${compact ? "sm:col-span-2" : ""}`}>
