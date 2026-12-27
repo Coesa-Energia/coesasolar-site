@@ -138,7 +138,7 @@ export function SimulationForm({ compact = false, prefill, source = "inline_form
         }}
         onSubmit={(event) => {
           setSubmitError(false);
-          return handleSubmit(onSubmit, () => trackLeadEvent("lead_validation_error", source))(event);
+          return handleSubmit(onSubmit, (invalid) => trackLeadEvent("lead_validation_error", source, Object.keys(invalid).sort()))(event);
         }}
         className={compact ? "grid gap-4 sm:grid-cols-2" : "space-y-5"}
       >

@@ -4,9 +4,12 @@ type LeadEvent = "lead_submit_error" | "lead_validation_error" | "lead_cta_click
 
 export type LeadPrefill = { telefone?: string; valorConta?: string };
 
-export function trackLeadEvent(name: LeadEvent, source: string) {
+export function trackLeadEvent(name: LeadEvent, source: string, invalidFields?: string[]) {
   if (typeof window === "undefined") return;
-  (window as Window & { gtag?: (...args: unknown[]) => void }).gtag?.("event", name, { source });
+  (window as Window & { gtag?: (...args: unknown[]) => void }).gtag?.("event", name, {
+    source,
+    ...(invalidFields && { invalid_fields: invalidFields.join(",") }),
+  });
 }
 
 export function openLeadForm(source: string, prefill: LeadPrefill = {}) {
