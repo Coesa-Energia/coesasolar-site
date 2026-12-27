@@ -41,6 +41,44 @@ describe("REGRESSÃO: máscara de WhatsApp e portfólio (Fase 2)", () => {
     expect(formatarWhatsapp("(31) 99999-8888extra")).toBe("(31) 99999-8888")
   })
 
+  it.each([
+    ["+55 31 99999-9999", "(31) 99999-9999"],
+    ["5531999999999", "(31) 99999-9999"],
+    ["+55 (31) 3333-4444", "(31) 3333-4444"],
+    ["553133334444", "(31) 3333-4444"],
+    ["+55 55 99999-9999", "(55) 99999-9999"],
+    ["5555999999999", "(55) 99999-9999"],
+    ["+55 31 9999", "(31) 9999"],
+  ])("retira o código do Brasil de %s", (entrada, esperado) => {
+    expect(formatarWhatsapp(entrada)).toBe(esperado)
+  })
+
+  it.each([
+    ["55999999999", "(55) 99999-9999"],
+    ["5533334444", "(55) 3333-4444"],
+    ["(55) 99999-99998", "(55) 99999-9999"],
+    ["(55) 3333-44445", "(55) 33334-4445"],
+  ])("preserva o DDD 55 em %s", (entrada, esperado) => {
+    expect(formatarWhatsapp(entrada)).toBe(esperado)
+  })
+
+  const digitar = (teclas: string) => [...teclas].reduce((valor, tecla) => formatarWhatsapp(valor + tecla), "")
+
+  it.each([
+    ["+5531999999999", "(31) 99999-9999"],
+    ["+55 31 99999-9999", "(31) 99999-9999"],
+    ["+5555999999999", "(55) 99999-9999"],
+    ["31999999999", "(31) 99999-9999"],
+    ["55999999999", "(55) 99999-9999"],
+    ["559999999998", "(55) 99999-9999"],
+  ])("aceita %s digitado tecla a tecla", (teclas, esperado) => {
+    expect(digitar(teclas)).toBe(esperado)
+  })
+
+  it("permite apagar o + e o código do país", () => {
+    expect(["+55", "+5", "+", ""].map(formatarWhatsapp)).toEqual(["+55", "+5", "+", ""])
+  })
+
   it("validarClient rejeita portfolio_url e portfolio (arquivo) juntos", () => {
     const pdf = new File([new Uint8Array(10)], "cv.pdf", { type: "application/pdf" })
     const base = { nome: "Ana", email: "a@b.co", whatsapp: "31999998888", cidade: "BH", linkedin: "https://linkedin.com/in/ana", consent: true, cv: pdf }
