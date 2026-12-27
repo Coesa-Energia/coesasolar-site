@@ -108,6 +108,21 @@ it.each([
   }
 });
 
+it("informa no analytics só os nomes dos campos com erro", async () => {
+  render(<SimulationForm source="teste" />);
+  fireEvent.change(screen.getByLabelText("Nome completo"), { target: { value: validSubmission.nome } });
+  fireEvent.change(screen.getByLabelText("Telefone (WhatsApp)"), { target: { value: "31987" } });
+  fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: validSubmission.email } });
+  fireEvent.change(screen.getByLabelText("Valor médio da conta"), { target: { value: "123,45" } });
+  fireEvent.click(screen.getByRole("button", { name: "Simular Economia" }));
+
+  const errorCalls = () => gtag.mock.calls.filter(([, name]) => name === "lead_validation_error");
+  await waitFor(() => expect(errorCalls()).toEqual([
+    ["event", "lead_validation_error", { source: "teste", invalid_fields: "telefone,valorConta,concessionaria" }],
+  ]));
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 describe("envio da simulação", () => {
   const mensagemToast = "Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp.";
   const mensagem = "Não conseguimos enviar sua simulação agora. Fale com a gente no WhatsApp que a equipe continua o atendimento.";
