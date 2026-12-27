@@ -59,7 +59,11 @@ export function coletarUtm(searchParams: URLSearchParams): Record<string, string
 
 /** Máscara progressiva de WhatsApp BR: (99) 99999-9999, aplicada enquanto digita. */
 export function formatarWhatsapp(valorDigitado: string): string {
-  const digitos = valorDigitado.replace(/\D/g, '').slice(0, 11);
+  const digitados = valorDigitado.replace(/\D/g, '');
+  if (/^\s*\+/.test(valorDigitado) && '55'.startsWith(digitados)) return `+${digitados}`;
+  const temCodigoDoBrasil = /^\s*\+\s*55/.test(valorDigitado)
+    || (/^55\d{10,11}$/.test(digitados) && !/^\s*\(55\)/.test(valorDigitado));
+  const digitos = (temCodigoDoBrasil ? digitados.slice(2) : digitados).slice(0, 11);
   if (digitos.length <= 2) return digitos ? `(${digitos}` : '';
   if (digitos.length <= 7) return `(${digitos.slice(0, 2)}) ${digitos.slice(2)}`;
   if (digitos.length <= 10) return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 6)}-${digitos.slice(6)}`;
