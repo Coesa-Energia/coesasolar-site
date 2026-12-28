@@ -1,5 +1,6 @@
 // src/lib/blog/deepseek.ts
 import { createByokClient } from '@/lib/ai/byok';
+import { todayContext } from '@/lib/blog/today-context';
 import { AUTOBLOG_PROFILE } from '@/lib/autoblog-profile';
 import { buildEditorialBriefSection, type EditorialBrief } from '@/lib/blog/editorial-calendar';
 import { MAX_TITLE_CHARS, normalizeKeywordText } from './keyword-title';
@@ -233,6 +234,8 @@ ${GUARD_RULES_PROMPT}
 function buildStructureUserPrompt(keyword: string, internalLinks: InternalLink[], brief: EditorialBrief | null): string {
   const categories = AUTOBLOG_PROFILE.editorial.categories.map(c => `- ${c.slug} (${c.label})`).join('\n');
   return `Planeje a estrutura de um artigo SEO completo sobre "${keyword}".
+
+${todayContext()}
 
 ${buildEditorialBriefSection(brief)}
 ## CATEGORIA (escolha UMA da lista — retorne o slug)
@@ -501,7 +504,8 @@ export async function writeSection(
     apiKey: process.env.COESASOLAR_OPENROUTER_API_KEY,
     timeout: 90_000,
   });
-  const baseUser = `Tema geral do artigo: "${keyword}" (seção ${sectionIndex + 1} de ${totalSections}).
+  const baseUser = `${todayContext()}
+Tema geral do artigo: "${keyword}" (seção ${sectionIndex + 1} de ${totalSections}).
 Título desta seção (H2): ${section.h2}
 Instrução: ${section.content_brief}
 Alvo: ${section.word_target} palavras (não conte, escreva naturalmente até cobrir o brief).`;
