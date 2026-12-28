@@ -9,6 +9,7 @@
 // sempre segue publicando, mesmo se o gate não puder rodar.
 
 import { createByokClient } from '@/lib/ai/byok';
+import { todayContext } from '@/lib/blog/today-context';
 
 export type JudgeSeverity = 'P0' | 'P1' | 'P2';
 
@@ -178,7 +179,7 @@ export async function runQualityGate(articleContent: string): Promise<QualityGat
       user: 'coesasolar/blog/quality-gate',
       model: 'z-ai/glm-5.3-flash',
       messages: [
-        { role: 'system', content: JUDGE_SYSTEM_PROMPT },
+        { role: 'system', content: `${JUDGE_SYSTEM_PROMPT}\n\n${todayContext()}` },
         { role: 'user', content: articleContent },
       ],
       max_tokens: JUDGE_MAX_TOKENS,
