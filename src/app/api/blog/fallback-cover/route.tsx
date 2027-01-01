@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       }}
     >
       <div style={{ display: 'flex', fontSize: 30, fontWeight: 700, letterSpacing: 2 }}>
-        COESA SOLAR
+        COESA ENERGIA
       </div>
       <div style={{ display: 'flex', maxWidth: 1040, fontSize: 64, lineHeight: 1.08, fontWeight: 800 }}>
         {title}
