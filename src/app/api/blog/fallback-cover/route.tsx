@@ -1,20 +1,11 @@
 import { ImageResponse } from 'next/og';
+import { coverTitle } from '@/lib/blog/cover-title';
 
 export const runtime = 'edge';
 
-function labelFromSlug(slug: string): string {
-  return slug
-    .replace(/[^a-z0-9-]/gi, '')
-    .split('-')
-    .filter(Boolean)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
-    .slice(0, 90) || 'Energia Solar Inteligente';
-}
-
 export async function GET(request: Request) {
   const slug = new URL(request.url).searchParams.get('slug') ?? '';
-  const title = labelFromSlug(slug);
+  const { title, fromArticle } = await coverTitle(slug);
 
   return new ImageResponse(
     <div
@@ -40,6 +31,10 @@ export async function GET(request: Request) {
         Informação para decisões melhores sobre energia
       </div>
     </div>,
-    { width: 1200, height: 630 },
+    {
+      width: 1200,
+      height: 630,
+      ...(fromArticle ? {} : { headers: { 'cache-control': 'public, max-age=300' } }),
+    },
   );
 }
